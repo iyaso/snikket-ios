@@ -29,7 +29,7 @@ class RegisterAccountController: DataFormController {
     
     var domainFieldValue: String? = nil;
 
-    let trustedServers = [ "tigase.im", "sure.im", "jabber.today" ];
+    let trustedServers: [String] = [];
     
     var task: InBandRegistrationModule.AccountRegistrationTask?;
     
