@@ -175,4 +175,42 @@ final class SnikketUITests: XCTestCase {
         XCTAssertTrue(notNow.waitForExistence(timeout: 5), "App Store Guideline 5.1.1 Not Now skip button must exist")
         notNow.tap()
     }
+
+    // MARK: - 6. Scan QR Code from Sidebar / New Chat Sheet & Contacts Tab
+
+    func testScanQRFromNewChatSheetAndContactsDoesNotFreeze() {
+        let app = launchApp(previewScreen: "chats")
+
+        // 1. Open New Chat from the Chats sidebar and tap "Scan QR Code"
+        let newChatButton = app.buttons["New Chat"]
+        XCTAssertTrue(newChatButton.waitForExistence(timeout: 6), "New Chat button should exist")
+        newChatButton.tap()
+
+        XCTAssertTrue(app.navigationBars["New Chat"].waitForExistence(timeout: 6), "New Chat sheet should present")
+        let scanQRButton = app.buttons["Scan QR Code"]
+        XCTAssertTrue(scanQRButton.waitForExistence(timeout: 6), "Scan QR Code button should exist in New Chat sheet")
+        scanQRButton.tap()
+
+        // QR Scanner sheet should present cleanly after New Chat dismisses
+        XCTAssertTrue(app.navigationBars["Scan QR Code"].waitForExistence(timeout: 6), "QR Scanner sheet should present after tapping Scan QR Code in New Chat")
+
+        // Dismiss QR Scanner and confirm main UI is still responsive (not frozen)
+        let cancelButton = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancelButton.waitForExistence(timeout: 5), "Cancel button should exist on QR Scanner")
+        cancelButton.tap()
+
+        // Verify sidebar remains responsive after dismissal
+        let unreadChip = app.buttons["Unread"]
+        XCTAssertTrue(unreadChip.waitForExistence(timeout: 6), "Sidebar should be interactive after dismissing QR Scanner")
+        unreadChip.tap()
+        app.buttons["All"].tap()
+
+        // 2. Also verify Scan QR Code from Contacts toolbar
+        tapTab("Contacts", in: app)
+        let contactsScanBtn = app.buttons["Scan QR Code"]
+        XCTAssertTrue(contactsScanBtn.waitForExistence(timeout: 6), "Scan QR Code toolbar button should exist in Contacts")
+        contactsScanBtn.tap()
+        XCTAssertTrue(app.navigationBars["Scan QR Code"].waitForExistence(timeout: 6), "QR Scanner should present from Contacts tab")
+        app.buttons["Cancel"].firstMatch.tap()
+    }
 }

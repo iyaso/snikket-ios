@@ -6,8 +6,10 @@
 //
 
 import Foundation
+import Shared
 import Testing
 import TigaseSwift
+import UIKit
 import WebRTC
 @testable import Snikket
 
@@ -516,6 +518,158 @@ struct ConcurrencyDeadlockTests {
 
         #expect(AppDelegate.isChatVisible(account: "a@example.invalid", with: "b@example.invalid"))
         AppRouter.shared.markChatVisible(nil)
+    }
+}
+
+// MARK: - Attachment Download & AES-GCM Interop Tests
+
+@Suite("Attachment Download & AES-GCM Interop")
+struct AttachmentDownloadInteropTests {
+    private func makeTestPNGData() throws -> Data {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8))
+        let image = renderer.image { ctx in
+            UIColor.systemTeal.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        return try #require(image.pngData())
+    }
+
+    @Test("Parses XEP-0454 aesgcm:// URLs with both 12-byte and 16-byte IVs")
+    func parsesAesGcmURLs() throws {
+        let iv12 = String(repeating: "ab", count: 12)
+        let iv16 = String(repeating: "cd", count: 16)
+        let key32 = String(repeating: "ef", count: 32)
+
+        let url12 = try #require(URL(string: "aesgcm://share.example.org/u/photo.jpg#\(iv12)\(key32)"))
+        let parsed12 = try #require(DownloadManager.parseAesGcmURL(url12))
+        #expect(parsed12.httpsURL.absoluteString == "https://share.example.org/u/photo.jpg")
+        #expect(parsed12.iv.count == 12)
+        #expect(parsed12.key.count == 32)
+
+        let url16 = try #require(URL(string: "aesgcm://share.example.org/u/photo.jpg#\(iv16)\(key32)"))
+        let parsed16 = try #require(DownloadManager.parseAesGcmURL(url16))
+        #expect(parsed16.httpsURL.absoluteString == "https://share.example.org/u/photo.jpg")
+        #expect(parsed16.iv.count == 16)
+        #expect(parsed16.key.count == 32)
+
+        // Reject missing/invalid/odd-length fragments
+        #expect(DownloadManager.parseAesGcmURL(try #require(URL(string: "aesgcm://share.example.org/u/photo.jpg"))) == nil)
+        #expect(DownloadManager.parseAesGcmURL(try #require(URL(string: "aesgcm://share.example.org/u/photo.jpg#zzzz"))) == nil)
+        #expect(DownloadManager.parseAesGcmURL(try #require(URL(string: "https://share.example.org/u/photo.jpg#\(iv12)\(key32)"))) == nil)
+    }
+
+    @Test("Round-trips AES-256-GCM encrypted image with 12-byte and 16-byte IVs and rejects tampered auth tag")
+    func aesGcmFileRoundTrip() throws {
+        let pngData = try makeTestPNGData()
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("snikket-aesgcm-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let plainURL = tmpDir.appendingPathComponent("plain.png")
+        try pngData.write(to: plainURL)
+
+        for ivLength in [12, 16] {
+            let iv = Data((0..<ivLength).map { UInt8($0 + 1) })
+            let key = Data((0..<32).map { UInt8($0 + 33) })
+
+            let encryptedConsumer = try #require(Cipher.TempFileConsumer())
+            let encProvider = Cipher.FileDataProvider(inputStream: try #require(InputStream(url: plainURL)))
+            let cipher = Cipher.AES_GCM()
+            let tag = cipher.encrypt(iv: iv, key: key, provider: encProvider, consumer: encryptedConsumer)
+            _ = encryptedConsumer.consume(data: tag)
+            encryptedConsumer.close()
+
+            let encSize = try #require(try encryptedConsumer.url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+            #expect(encSize == pngData.count + 16)
+
+            let decConsumer = try #require(Cipher.TempFileConsumer())
+            let decProvider = Cipher.FileDataProvider(inputStream: try #require(InputStream(url: encryptedConsumer.url)), fileSize: encSize, hasAuthTag: true)
+            let ok = cipher.decrypt(iv: iv, key: key, provider: decProvider, consumer: decConsumer)
+            decConsumer.close()
+            #expect(ok)
+
+            let decryptedData = try Data(contentsOf: decConsumer.url)
+            #expect(decryptedData == pngData)
+            #expect(UIImage(data: decryptedData) != nil)
+
+            // Tampered ciphertext must fail authentication
+            var tampered = try Data(contentsOf: encryptedConsumer.url)
+            tampered[0] ^= 0xFF
+            let tamperedURL = tmpDir.appendingPathComponent("tampered-\(ivLength).bin")
+            try tampered.write(to: tamperedURL)
+
+            let badConsumer = try #require(Cipher.TempFileConsumer())
+            let badProvider = Cipher.FileDataProvider(inputStream: try #require(InputStream(url: tamperedURL)), fileSize: tampered.count, hasAuthTag: true)
+            let badOK = cipher.decrypt(iv: iv, key: key, provider: badProvider, consumer: badConsumer)
+            badConsumer.close()
+            #expect(!badOK)
+        }
+    }
+
+    @Test("Detects real image MIME type and extension even when server returns application/octet-stream")
+    func detectsImageMetadataFromOctetStream() throws {
+        let pngData = try makeTestPNGData()
+        let tmpFile = FileManager.default.temporaryDirectory.appendingPathComponent("blob-\(UUID().uuidString)")
+        try pngData.write(to: tmpFile)
+        defer { try? FileManager.default.removeItem(at: tmpFile) }
+
+        let metadata = DownloadManager.detectMediaMetadata(
+            fileURL: tmpFile,
+            suggestedFilename: "upload_blob",
+            serverMimeType: "application/octet-stream",
+            sourceURL: URL(string: "https://share.example.org/abc/upload_blob")
+        )
+        #expect(metadata.mimeType == "image/png")
+        #expect(metadata.filename.hasSuffix(".png"))
+    }
+
+    @Test("Infers filename and MIME type from aesgcm:// URLs with key fragments")
+    func infersMetadataFromAesGcmURLs() {
+        let keyHex = String(repeating: "11", count: 44)
+        let photoURL = "aesgcm://share.example.org/abc/IMG_20261227.jpg#\(keyHex)"
+        #expect(DownloadManager.inferFilename(filename: nil, urlString: photoURL) == "IMG_20261227.jpg")
+        #expect(DownloadManager.inferMimeType(mimeType: nil, filename: nil, urlString: photoURL) == "image/jpeg")
+
+        let voiceURL = "aesgcm://share.example.org/abc/voice_note.m4a#\(keyHex)"
+        #expect(DownloadManager.inferMimeType(mimeType: "application/octet-stream", filename: nil, urlString: voiceURL)?.hasPrefix("audio/") == true)
+    }
+
+    @Test("Recognizes both OOB attachments and bare aesgcm:// OMEMO URLs as attachments")
+    func classifiesAttachmentMessages() {
+        let keyHex = String(repeating: "22", count: 44)
+        let oobMsg = Message()
+        oobMsg.body = "https://share.example.org/abc/photo.jpg"
+        oobMsg.oob = "https://share.example.org/abc/photo.jpg"
+        #expect(MessageEventHandler.itemType(fromMessage: oobMsg) == .attachment)
+
+        let bareAesGcmMsg = Message()
+        bareAesGcmMsg.body = "aesgcm://share.example.org/abc/photo.jpg#\(keyHex)"
+        #expect(MessageEventHandler.itemType(fromMessage: bareAesGcmMsg) == .attachment)
+
+        let plainTextMsg = Message()
+        plainTextMsg.body = "hello world"
+        #expect(MessageEventHandler.itemType(fromMessage: plainTextMsg) == .message)
+    }
+
+    @Test("DownloadStore safely stores, retrieves, and overwrites attachments by ID")
+    func downloadStoreStoresAndOverwrites() throws {
+        let id = "test-attachment-\(UUID().uuidString)"
+        let tmpA = FileManager.default.temporaryDirectory.appendingPathComponent("a-\(UUID().uuidString).png")
+        let tmpB = FileManager.default.temporaryDirectory.appendingPathComponent("b-\(UUID().uuidString).png")
+        let pngData = try makeTestPNGData()
+        try Data("bad".utf8).write(to: tmpA)
+        try pngData.write(to: tmpB)
+        defer {
+            DownloadStore.instance.deleteFile(for: id)
+            try? FileManager.default.removeItem(at: tmpA)
+            try? FileManager.default.removeItem(at: tmpB)
+        }
+
+        _ = DownloadStore.instance.store(tmpA, filename: "first.bin", with: id)
+        _ = DownloadStore.instance.store(tmpB, filename: "photo.png", with: id)
+        let stored = try #require(DownloadStore.instance.url(for: id))
+        #expect(stored.lastPathComponent == "photo.png")
+        #expect(UIImage(contentsOfFile: stored.path) != nil)
     }
 }
 

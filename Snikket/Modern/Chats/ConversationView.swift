@@ -66,9 +66,11 @@ struct ConversationView: View {
 
                             MessageBubbleRow(
                                 message: message,
+                                chatKey: key,
                                 isGroupChat: key.kind != .direct,
                                 isFirstInGroup: !groupedWithPrev,
                                 isLastInGroup: !groupedWithNext,
+                                isDownloading: store.downloadingAttachmentIds.contains(message.id),
                                 audioPlayer: audioPlayer,
                                 onReply: {
                                     withAnimation(.snappy) { replyingTo = message }
@@ -81,6 +83,9 @@ struct ConversationView: View {
                                 },
                                 onDelete: {
                                     withAnimation(.snappy) { store.removeMessage(id: message.id, in: key) }
+                                },
+                                onDownloadAttachment: {
+                                    store.downloadAttachment(messageId: message.id, in: key, force: true)
                                 },
                                 onOpenMedia: { payload in
                                     router.presentSheet(.mediaViewer(payload))
@@ -431,14 +436,17 @@ private struct DateDividerPill: View {
 
 private struct MessageBubbleRow: View {
     let message: MessageItem
+    let chatKey: ChatKey
     let isGroupChat: Bool
     let isFirstInGroup: Bool
     let isLastInGroup: Bool
+    let isDownloading: Bool
     let audioPlayer: VoiceNoteAudioPlayer
     let onReply: () -> Void
     let onReact: (String) -> Void
     let onRetry: () -> Void
     let onDelete: () -> Void
+    let onDownloadAttachment: () -> Void
     let onOpenMedia: (MediaViewerPayload) -> Void
 
     @State private var dragOffset: CGFloat = 0
@@ -638,8 +646,8 @@ private struct MessageBubbleRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
 
-        case .attachment(let url, let filename, let mime, let size, let localURL, _):
-            attachmentView(url: url, filename: filename, mime: mime, size: size, localURL: localURL)
+        case .attachment(let url, let filename, let mime, let size, let localURL, let state):
+            attachmentView(url: url, filename: filename, mime: mime, size: size, localURL: localURL, state: state)
 
         case .voiceNote(_, let localURL, _):
             voiceNoteView(localURL: localURL)
@@ -688,38 +696,53 @@ private struct MessageBubbleRow: View {
     }
 
     @ViewBuilder
-    private func attachmentView(url: String, filename: String?, mime: String?, size: Int?, localURL: URL?) -> some View {
-        let isImage = mime?.lowercased().hasPrefix("image/") == true
-        let isVideo = mime?.lowercased().hasPrefix("video/") == true
+    private func attachmentView(url: String, filename: String?, mime: String?, size: Int?, localURL: URL?, state: Int) -> some View {
+        let inferredMime = DownloadManager.inferMimeType(mimeType: mime, filename: filename, urlString: url, localURL: localURL)
+        let lowerMime = inferredMime?.lowercased() ?? ""
+        let isImage = lowerMime.hasPrefix("image/")
+        let isVideo = lowerMime.hasPrefix("video/")
+        let attachmentState = ChatAttachmentAppendix.State(rawValue: state) ?? .new
+        let decodedImage: UIImage? = localURL.flatMap { UIImage(contentsOfFile: $0.path) }
+        let displayTitle = filename ?? (isImage ? "Photo" : (isVideo ? "Video" : "Attachment"))
 
         Button {
+            if localURL == nil {
+                onDownloadAttachment()
+            }
             onOpenMedia(MediaViewerPayload(
                 id: message.id,
-                title: filename ?? (isVideo ? "Video" : "Photo"),
+                title: displayTitle,
                 subtitle: nil,
                 localURL: localURL,
                 remoteURL: URL(string: url),
-                mimeType: mime
+                mimeType: inferredMime,
+                chatKey: chatKey
             ))
         } label: {
-            if isImage, let localURL, let uiImage = UIImage(contentsOfFile: localURL.path) {
+            if let uiImage = decodedImage {
                 Image(uiImage: uiImage)
                     .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: 230, maxHeight: 230)
+                    .scaledToFit()
+                    .frame(maxWidth: 240, maxHeight: 260)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else {
                 HStack(spacing: 10) {
-                    Image(systemName: isVideo ? "play.rectangle.fill" : (isImage ? "photo.fill" : "doc.fill"))
-                        .font(.title2)
-                        .foregroundStyle(message.isOutgoing ? .white : SnikketTheme.accent)
+                    if isDownloading {
+                        ProgressView()
+                            .tint(message.isOutgoing ? .white : SnikketTheme.accent)
+                            .frame(width: 28, height: 28)
+                    } else {
+                        Image(systemName: isVideo ? "play.rectangle.fill" : (isImage ? "photo.fill" : (localURL == nil ? "arrow.down.circle.fill" : "doc.fill")))
+                            .font(.title2)
+                            .foregroundStyle(message.isOutgoing ? .white : SnikketTheme.accent)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(filename ?? "Attachment")
+                        Text(displayTitle)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(message.isOutgoing ? .white : .primary)
                             .lineLimit(1)
-                        if let size, size > 0 {
-                            Text(Int64(size), format: .byteCount(style: .file))
+                        if let subtitle = attachmentSubtitle(size: size, localURL: localURL, state: attachmentState) {
+                            Text(subtitle)
                                 .font(.caption2)
                                 .foregroundStyle(message.isOutgoing ? .white.opacity(0.78) : .secondary)
                         }
@@ -731,17 +754,47 @@ private struct MessageBubbleRow: View {
         .buttonStyle(.plain)
     }
 
+    private func attachmentSubtitle(size: Int?, localURL: URL?, state: ChatAttachmentAppendix.State) -> String? {
+        let formattedSize: String? = (size != nil && size! > 0)
+            ? ByteCountFormatter.string(fromByteCount: Int64(size!), countStyle: .file)
+            : nil
+        if isDownloading {
+            return formattedSize.map { "\($0) · Downloading…" } ?? "Downloading…"
+        }
+        if localURL != nil {
+            return formattedSize
+        }
+        switch state {
+        case .tooBig:
+            return formattedSize.map { "\($0) · Tap to download" } ?? "Tap to download"
+        case .error:
+            return "Download failed · Tap to retry"
+        case .gone:
+            return "File no longer available"
+        default:
+            return formattedSize.map { "\($0) · Tap to download" } ?? "Tap to download"
+        }
+    }
+
     private func voiceNoteView(localURL: URL?) -> some View {
         let isPlaying = audioPlayer.playingMessageId == message.id
         return HStack(spacing: 10) {
             Button {
                 if let localURL {
                     audioPlayer.togglePlay(messageId: message.id, localURL: localURL)
+                } else {
+                    onDownloadAttachment()
                 }
             } label: {
-                Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.title)
-                    .foregroundStyle(message.isOutgoing ? .white : SnikketTheme.accent)
+                if localURL == nil && isDownloading {
+                    ProgressView()
+                        .tint(message.isOutgoing ? .white : SnikketTheme.accent)
+                        .frame(width: 28, height: 28)
+                } else {
+                    Image(systemName: localURL == nil ? "arrow.down.circle.fill" : (isPlaying ? "pause.circle.fill" : "play.circle.fill"))
+                        .font(.title)
+                        .foregroundStyle(message.isOutgoing ? .white : SnikketTheme.accent)
+                }
             }
             .buttonStyle(.plain)
 
@@ -749,7 +802,7 @@ private struct MessageBubbleRow: View {
                 ProgressView(value: isPlaying ? audioPlayer.progress : 0)
                     .tint(message.isOutgoing ? .white : SnikketTheme.accent)
                     .frame(width: 140)
-                Text(isPlaying ? "Playing voice note" : "Voice message")
+                Text(localURL == nil ? (isDownloading ? "Downloading voice note…" : "Tap to download") : (isPlaying ? "Playing voice note" : "Voice message"))
                     .font(.caption2)
                     .foregroundStyle(message.isOutgoing ? .white.opacity(0.8) : .secondary)
             }

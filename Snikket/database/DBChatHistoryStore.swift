@@ -783,6 +783,20 @@ public class DBChatHistoryStore {
         }
     }
     
+    public func loadAttachment(id: Int, completionHandler: @escaping (ChatAttachment?) -> Void) {
+        let params: [String: Any?] = ["id": id];
+        dispatcher.async {
+            let attachment = try? self.getChatMessageWithIdStmt.findFirst(params, map: { (cursor) -> ChatAttachment? in
+                guard let account: BareJID = cursor["account"],
+                      let jid: BareJID = cursor["jid"] else {
+                    return nil;
+                }
+                return self.itemFrom(cursor: cursor, for: account, with: jid) as? ChatAttachment;
+            });
+            completionHandler(attachment);
+        }
+    }
+    
     fileprivate var linkPreviews: Bool {
         if #available(iOS 13.0, *) {
             return Settings.linkPreviews.bool();

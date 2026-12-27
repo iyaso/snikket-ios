@@ -80,6 +80,25 @@ struct MediaViewerPayload: Hashable, Identifiable, Sendable {
     let localURL: URL?
     let remoteURL: URL?
     let mimeType: String?
+    let chatKey: ChatKey?
+
+    init(
+        id: Int,
+        title: String,
+        subtitle: String?,
+        localURL: URL?,
+        remoteURL: URL?,
+        mimeType: String?,
+        chatKey: ChatKey? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.localURL = localURL
+        self.remoteURL = remoteURL
+        self.mimeType = mimeType
+        self.chatKey = chatKey
+    }
 }
 
 enum SheetRoute: Identifiable, Hashable, Sendable {

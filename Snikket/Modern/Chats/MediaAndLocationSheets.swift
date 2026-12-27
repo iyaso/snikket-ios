@@ -21,6 +21,7 @@ import UniformTypeIdentifiers
 
 struct MediaViewerSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(SnikketStore.self) private var store
 
     let payload: MediaViewerPayload
 
@@ -29,10 +30,62 @@ struct MediaViewerSheet: View {
     @State private var saveToast: String?
     @State private var player: AVPlayer?
 
+    private var liveMessage: MessageItem? {
+        store.message(withId: payload.id, in: payload.chatKey)
+    }
+
+    private var liveAttachmentDetails: (url: String?, filename: String?, mimeType: String?, fileSize: Int?, localURL: URL?, state: ChatAttachmentAppendix.State?) {
+        guard let liveMessage else {
+            return (payload.remoteURL?.absoluteString, nil, payload.mimeType, nil, nil, nil)
+        }
+        switch liveMessage.content {
+        case .attachment(let url, let filename, let mime, let size, let localURL, let rawState):
+            return (url, filename, mime, size, localURL, ChatAttachmentAppendix.State(rawValue: rawState))
+        case .voiceNote(let url, let localURL, _):
+            return (url, localURL?.lastPathComponent, "audio/mp4", nil, localURL, nil)
+        default:
+            return (payload.remoteURL?.absoluteString, nil, payload.mimeType, nil, nil, nil)
+        }
+    }
+
+    private var resolvedLocalURL: URL? {
+        liveAttachmentDetails.localURL
+            ?? DownloadStore.instance.url(for: "\(payload.id)")
+            ?? payload.localURL
+    }
+
+    private var resolvedMimeType: String? {
+        DownloadManager.inferMimeType(
+            mimeType: liveAttachmentDetails.mimeType ?? payload.mimeType,
+            filename: liveAttachmentDetails.filename ?? payload.title,
+            urlString: liveAttachmentDetails.url ?? payload.remoteURL?.absoluteString,
+            localURL: resolvedLocalURL
+        )
+    }
+
+    private var resolvedTitle: String {
+        liveAttachmentDetails.filename
+            ?? resolvedLocalURL?.lastPathComponent
+            ?? payload.title
+    }
+
+    private var isDownloading: Bool {
+        store.downloadingAttachmentIds.contains(payload.id)
+    }
+
     private var isVideo: Bool {
-        if let mime = payload.mimeType?.lowercased(), mime.hasPrefix("video/") { return true }
-        let ext = (payload.localURL ?? payload.remoteURL)?.pathExtension.lowercased() ?? ""
+        if let mime = resolvedMimeType?.lowercased(), mime.hasPrefix("video/") { return true }
+        let ext = (resolvedLocalURL ?? payload.remoteURL)?.pathExtension.lowercased() ?? ""
         return ["mp4", "mov", "m4v", "webm"].contains(ext)
+    }
+
+    private var isAesGcmRemote: Bool {
+        payload.remoteURL?.scheme?.lowercased() == "aesgcm"
+    }
+
+    private var resolvedImage: UIImage? {
+        guard let localURL = resolvedLocalURL, !isVideo else { return nil }
+        return UIImage(contentsOfFile: localURL.path)
     }
 
     var body: some View {
@@ -40,20 +93,21 @@ struct MediaViewerSheet: View {
             ZStack {
                 Color.black.ignoresSafeArea()
 
-                if isVideo, let url = payload.localURL ?? payload.remoteURL {
+                if isVideo, let url = resolvedLocalURL {
                     VideoPlayer(player: player ?? AVPlayer(url: url))
                         .ignoresSafeArea(edges: .bottom)
                         .onAppear {
-                            let avPlayer = AVPlayer(url: url)
-                            player = avPlayer
-                            avPlayer.play()
+                            startVideoPlayback(url: url)
+                        }
+                        .onChange(of: resolvedLocalURL) { _, newURL in
+                            if let newURL { startVideoPlayback(url: newURL) }
                         }
                         .onDisappear {
                             player?.pause()
                             player = nil
                         }
                 } else {
-                    photoCanvas
+                    mediaCanvas
                 }
 
                 if let saveToast {
@@ -70,7 +124,7 @@ struct MediaViewerSheet: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .navigationTitle(payload.title)
+            .navigationTitle(resolvedTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
@@ -79,13 +133,18 @@ struct MediaViewerSheet: View {
                         .foregroundStyle(.white)
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    if let shareURL = payload.localURL ?? payload.remoteURL {
-                        ShareLink(item: shareURL) {
+                    if let localURL = resolvedLocalURL {
+                        ShareLink(item: localURL) {
+                            Image(systemName: "square.and.arrow.up")
+                                .foregroundStyle(.white)
+                        }
+                    } else if let remoteURL = payload.remoteURL, !isAesGcmRemote {
+                        ShareLink(item: remoteURL) {
                             Image(systemName: "square.and.arrow.up")
                                 .foregroundStyle(.white)
                         }
                     }
-                    if let localURL = payload.localURL, !isVideo {
+                    if let localURL = resolvedLocalURL, resolvedImage != nil {
                         Button {
                             Task { await savePhotoToLibrary(url: localURL) }
                         } label: {
@@ -96,14 +155,97 @@ struct MediaViewerSheet: View {
                     }
                 }
             }
+            .task(id: payload.id) {
+                if resolvedLocalURL == nil && payload.id > 0 {
+                    store.downloadAttachment(messageId: payload.id, in: payload.chatKey, force: true)
+                }
+            }
         }
     }
 
+    private func startVideoPlayback(url: URL) {
+        player?.pause()
+        let avPlayer = AVPlayer(url: url)
+        player = avPlayer
+        avPlayer.play()
+    }
+
     @ViewBuilder
-    private var photoCanvas: some View {
-        if let localURL = payload.localURL, let uiImage = UIImage(contentsOfFile: localURL.path) {
+    private var mediaCanvas: some View {
+        if let uiImage = resolvedImage {
             zoomableImage(Image(uiImage: uiImage))
-        } else if let remoteURL = payload.remoteURL {
+        } else if let localURL = resolvedLocalURL {
+            VStack(spacing: 16) {
+                Image(systemName: "doc.fill")
+                    .font(.system(size: 56))
+                    .foregroundStyle(.white.opacity(0.85))
+                Text(resolvedTitle)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                if let size = (try? localURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? liveAttachmentDetails.fileSize, size > 0 {
+                    Text(Int64(size), format: .byteCount(style: .file))
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+                ShareLink(item: localURL) {
+                    Label("Open or Share File", systemImage: "square.and.arrow.up")
+                        .font(.headline)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding(24)
+        } else if isDownloading {
+            VStack(spacing: 14) {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(.white)
+                Text("Downloading…")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+        } else if liveAttachmentDetails.state == .gone {
+            ContentUnavailableView(
+                "File Unavailable",
+                systemImage: "exclamationmark.triangle",
+                description: Text("This attachment is no longer available on the server.")
+            )
+            .foregroundStyle(.white)
+        } else if liveAttachmentDetails.state == .error {
+            VStack(spacing: 16) {
+                ContentUnavailableView(
+                    "Could Not Download Media",
+                    systemImage: "photo.badge.exclamationmark",
+                    description: Text("Check your connection and try again.")
+                )
+                .foregroundStyle(.white)
+                Button {
+                    store.downloadAttachment(messageId: payload.id, in: payload.chatKey, force: true)
+                } label: {
+                    Label("Retry Download", systemImage: "arrow.clockwise")
+                        .font(.headline)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        } else if payload.id > 0 {
+            VStack(spacing: 16) {
+                ContentUnavailableView(
+                    "Media Not Downloaded",
+                    systemImage: "arrow.down.circle",
+                    description: Text("Tap below to download and decrypt this attachment.")
+                )
+                .foregroundStyle(.white)
+                Button {
+                    store.downloadAttachment(messageId: payload.id, in: payload.chatKey, force: true)
+                } label: {
+                    Label("Download", systemImage: "arrow.down.to.line")
+                        .font(.headline)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        } else if let remoteURL = payload.remoteURL, !isAesGcmRemote {
             AsyncImage(url: remoteURL) { phase in
                 switch phase {
                 case .success(let image):

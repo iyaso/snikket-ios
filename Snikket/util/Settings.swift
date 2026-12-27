@@ -86,7 +86,7 @@ public enum Settings: String {
             "usePublicStunServers": false,
             "imageQuality": ImageQuality.medium.rawValue,
             "videoQuality": VideoQuality.medium.rawValue,
-            "fileDownloadSizeLimit": 1,
+            "fileDownloadSizeLimit": 10,
             "SharingViaHttpUpload": true,
             "enableBookmarksSync": true,
             "messageStyling": true

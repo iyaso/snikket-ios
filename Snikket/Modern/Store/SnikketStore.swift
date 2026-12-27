@@ -201,6 +201,9 @@ final class SnikketStore {
     /// Local reactions keyed by message ID (augmented alongside XMPP reactions)
     var localReactions: [Int: [String: Int]] = [:]
 
+    /// Attachment message IDs currently being downloaded / decrypted by DownloadManager
+    var downloadingAttachmentIds: Set<Int> = []
+
     /// Local pinned & archived chat IDs persisted in UserDefaults
     private var pinnedChatIds: Set<String> {
         didSet { UserDefaults.standard.set(Array(pinnedChatIds), forKey: Self.pinnedKey) }
@@ -328,12 +331,31 @@ final class SnikketStore {
                 } else {
                     target = nil
                 }
+                let newAttachment = (name == DBChatHistoryStore.MESSAGE_NEW) ? (note.object as? ChatAttachment) : nil
                 DispatchQueue.main.async {
+                    if let newAttachment {
+                        self?.maybeAutoDownload(attachment: newAttachment)
+                    }
                     self?.scheduleMessageRefresh(target: target)
                 }
             }
             observers.append(token)
         }
+
+        let downloadToken = nc.addObserver(forName: DownloadManager.DOWNLOAD_STATE_CHANGED, object: nil, queue: nil) { [weak self] note in
+            guard let id = note.userInfo?["id"] as? Int,
+                  let inProgress = note.userInfo?["inProgress"] as? Bool else {
+                return
+            }
+            DispatchQueue.main.async {
+                if inProgress {
+                    self?.downloadingAttachmentIds.insert(id)
+                } else {
+                    self?.downloadingAttachmentIds.remove(id)
+                }
+            }
+        }
+        observers.append(downloadToken)
     }
 
     private func scheduleRefreshAll() {
@@ -571,13 +593,113 @@ final class SnikketStore {
         let accountJid = BareJID(key.account)
         let peerJid = BareJID(key.jid)
         DBChatHistoryStore.instance.history(for: accountJid, jid: peerJid, before: nil, limit: limit) { [weak self] rawItems in
+            let attachmentsToCheck = rawItems.compactMap { $0 as? ChatAttachment }
             let mapped = rawItems.reversed().compactMap { item -> MessageItem? in
                 self?.mapHistoryItem(item)
             }
             Task { @MainActor [weak self] in
-                self?.messagesByChat[key.id] = mapped
+                guard let self else { return }
+                self.messagesByChat[key.id] = mapped
+                for attachment in attachmentsToCheck {
+                    self.maybeAutoDownload(attachment: attachment)
+                }
             }
         }
+    }
+
+    /// Automatically downloads incoming/synced `.new` attachments within the configured
+    /// auto-download size limit when from a known contact, group, same server, or own device.
+    func maybeAutoDownload(attachment: ChatAttachment) {
+        guard DownloadStore.instance.url(for: "\(attachment.id)") == nil else {
+            return
+        }
+        guard attachment.appendix.state == .new else {
+            return
+        }
+        guard !DownloadManager.instance.downloadInProgress(for: attachment) else {
+            downloadingAttachmentIds.insert(attachment.id)
+            return
+        }
+
+        let sizeLimitMB = Settings.fileDownloadSizeLimit.integer()
+        guard sizeLimitMB > 0 else { return }
+        guard isEligibleForAutoDownload(attachment: attachment) else { return }
+
+        let maxBytes: Int64 = sizeLimitMB >= (Int.max / (1024 * 1024))
+            ? Int64.max
+            : Int64(sizeLimitMB) * 1024 * 1024
+        if DownloadManager.instance.download(item: attachment, maxSize: maxBytes) {
+            downloadingAttachmentIds.insert(attachment.id)
+        }
+    }
+
+    private func isEligibleForAutoDownload(attachment: ChatAttachment) -> Bool {
+        if attachment.state.direction == .outgoing {
+            return true
+        }
+        if attachment.jid.domain.caseInsensitiveCompare(attachment.account.domain) == .orderedSame {
+            return true
+        }
+        if let chat = DBChatStore.instance.getChat(for: attachment.account, with: attachment.jid),
+           (chat is DBRoom || chat is DBChannel) {
+            return true
+        }
+        if let sessionObject = XmppService.instance.getClient(for: attachment.account)?.sessionObject,
+           let rosterItem = RosterModule.getRosterStore(sessionObject).get(for: JID(attachment.jid)),
+           rosterItem.subscription.isFrom || rosterItem.subscription.isTo {
+            return true
+        }
+        let persistedRoster = DBRosterStore.instance.getAll(for: attachment.account)
+        if persistedRoster.contains(where: { $0.jid.bareJid == attachment.jid && ($0.subscription.isFrom || $0.subscription.isTo) }) {
+            return true
+        }
+        return false
+    }
+
+    /// Explicitly downloads (or retries) an attachment regardless of auto-download size limits.
+    func downloadAttachment(messageId: Int, in key: ChatKey? = nil, force: Bool = true) {
+        if DownloadStore.instance.url(for: "\(messageId)") != nil {
+            if let key { loadMessages(for: key) }
+            return
+        }
+        if DownloadManager.instance.downloadInProgress(for: messageId) {
+            downloadingAttachmentIds.insert(messageId)
+            return
+        }
+        downloadingAttachmentIds.insert(messageId)
+        DBChatHistoryStore.instance.loadAttachment(id: messageId) { [weak self] attachment in
+            guard let attachment else {
+                Task { @MainActor [weak self] in
+                    self?.downloadingAttachmentIds.remove(messageId)
+                }
+                return
+            }
+            let maxBytes: Int64
+            if force {
+                maxBytes = Int64.max
+            } else {
+                let mb = max(1, Settings.fileDownloadSizeLimit.integer())
+                maxBytes = Int64(mb) * 1024 * 1024
+            }
+            let started = DownloadManager.instance.download(item: attachment, maxSize: maxBytes)
+            if !started && !DownloadManager.instance.downloadInProgress(for: attachment) {
+                Task { @MainActor [weak self] in
+                    self?.downloadingAttachmentIds.remove(messageId)
+                }
+            }
+        }
+    }
+
+    func message(withId id: Int, in key: ChatKey? = nil) -> MessageItem? {
+        if let key, let match = messagesByChat[key.id]?.first(where: { $0.id == id }) {
+            return match
+        }
+        for list in messagesByChat.values {
+            if let match = list.first(where: { $0.id == id }) {
+                return match
+            }
+        }
+        return nil
     }
 
     private func mapHistoryItem(_ item: ChatViewItemProtocol) -> MessageItem? {
@@ -599,14 +721,29 @@ final class SnikketStore {
             }
         } else if let attachment = entry as? ChatAttachment {
             let localURL = DownloadStore.instance.url(for: "\(attachment.id)")
-            let mime = attachment.appendix.mimetype?.lowercased() ?? ""
-            if mime.hasPrefix("audio/") || attachment.url.lowercased().hasSuffix(".m4a") || attachment.url.lowercased().hasSuffix(".ogg") {
+            let resolvedFilename = DownloadManager.inferFilename(
+                filename: attachment.appendix.filename,
+                urlString: attachment.url,
+                localURL: localURL
+            )
+            let resolvedMime = DownloadManager.inferMimeType(
+                mimeType: attachment.appendix.mimetype,
+                filename: resolvedFilename,
+                urlString: attachment.url,
+                localURL: localURL
+            )
+            let lowerMime = resolvedMime?.lowercased() ?? ""
+            let urlExt = URL(string: attachment.url)?.pathExtension.lowercased()
+                ?? localURL?.pathExtension.lowercased()
+                ?? ""
+            let audioExtensions: Set<String> = ["m4a", "ogg", "opus", "aac", "mp3", "wav"]
+            if lowerMime.hasPrefix("audio/") || audioExtensions.contains(urlExt) {
                 content = .voiceNote(url: attachment.url, localURL: localURL, durationSeconds: nil)
             } else {
                 content = .attachment(
                     url: attachment.url,
-                    filename: attachment.appendix.filename,
-                    mimeType: attachment.appendix.mimetype,
+                    filename: resolvedFilename,
+                    mimeType: resolvedMime,
                     fileSize: attachment.appendix.filesize,
                     localURL: localURL,
                     state: attachment.appendix.state.rawValue

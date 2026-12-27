@@ -79,30 +79,54 @@ class DownloadStore {
     func store(_ source: URL, filename: String, with id: String) -> URL {
         let fileDir = diskCacheUrl.appendingPathComponent(id, isDirectory: true);
         if !FileManager.default.fileExists(atPath: fileDir.path) {
-            try! FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true, attributes: nil);
+            try? FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true, attributes: nil);
         }
         
-        try? FileManager.default.copyItem(at: source, to: fileDir.appendingPathComponent(filename));
-        if !FileManager.default.fileExists(atPath: fileDir.appendingPathComponent(id).path) {
-            try! FileManager.default.createSymbolicLink(at: fileDir.appendingPathComponent(id), withDestinationURL: fileDir.appendingPathComponent(filename));
+        var safeFilename = URL(fileURLWithPath: filename).lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines);
+        if safeFilename.isEmpty || safeFilename == "." || safeFilename == ".." || safeFilename == "/" {
+            safeFilename = "file";
+        }
+        if safeFilename == id {
+            safeFilename = "file-\(safeFilename)";
         }
         
-        return fileDir.appendingPathComponent(filename);
+        let destUrl = fileDir.appendingPathComponent(safeFilename);
+        let linkUrl = fileDir.appendingPathComponent(id);
+        
+        // Remove any stale symlink or previously cached file for this attachment ID before storing
+        if let existingLinkDest = try? FileManager.default.destinationOfSymbolicLink(atPath: linkUrl.path) {
+            let existingFile = fileDir.appendingPathComponent(URL(fileURLWithPath: existingLinkDest).lastPathComponent);
+            if existingFile.path != source.path {
+                try? FileManager.default.removeItem(at: existingFile);
+            }
+            try? FileManager.default.removeItem(at: linkUrl);
+        } else if FileManager.default.fileExists(atPath: linkUrl.path) {
+            try? FileManager.default.removeItem(at: linkUrl);
+        }
+        
+        if source.path != destUrl.path {
+            if FileManager.default.fileExists(atPath: destUrl.path) {
+                try? FileManager.default.removeItem(at: destUrl);
+            }
+            try? FileManager.default.copyItem(at: source, to: destUrl);
+        }
+        try? FileManager.default.createSymbolicLink(at: linkUrl, withDestinationURL: destUrl);
+        
+        return destUrl;
     }
     
     func url(for id: String) -> URL? {
         let linkUrl = diskCacheUrl.appendingPathComponent(id, isDirectory: true).appendingPathComponent(id);
         
         guard let filePath = try? FileManager.default.destinationOfSymbolicLink(atPath: linkUrl.path) else {
-            print("link exists:", linkUrl.path,  FileManager.default.fileExists(atPath: linkUrl.path));
             return nil;
         }
         
         let filename = URL(fileURLWithPath: filePath).lastPathComponent;
-        
-//        print("got link:", linkUrl, "path:", linkUrl.resolvingSymlinksInPath().path, "path to file:", filePath, "exists:", FileManager.default.fileExists(atPath: filePath), FileManager.default.fileExists(atPath: diskCacheUrl.appendingPathComponent(id, isDirectory: true).path));
         let realPathToFile = diskCacheUrl.appendingPathComponent(id, isDirectory: true).appendingPathComponent(filename);
-        print("got link:", linkUrl, "path:", linkUrl.resolvingSymlinksInPath().path, "path to file:", realPathToFile.path, "exists:", FileManager.default.fileExists(atPath: realPathToFile.path), FileManager.default.fileExists(atPath: diskCacheUrl.appendingPathComponent(id, isDirectory: true).path));
+        guard FileManager.default.fileExists(atPath: realPathToFile.path) else {
+            return nil;
+        }
         return realPathToFile;
     }
             

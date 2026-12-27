@@ -583,7 +583,8 @@ struct ChatDetailsView: View {
                                             subtitle: nil,
                                             localURL: localURL,
                                             remoteURL: URL(string: url),
-                                            mimeType: mime
+                                            mimeType: mime,
+                                            chatKey: key
                                         )))
                                     } label: {
                                         ZStack {
@@ -592,9 +593,10 @@ struct ChatDetailsView: View {
                                                     .resizable()
                                                     .scaledToFill()
                                             } else {
+                                                let lowerMime = mime?.lowercased() ?? ""
                                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                                     .fill(SnikketTheme.surfaceTertiary)
-                                                Image(systemName: "doc.fill")
+                                                Image(systemName: lowerMime.hasPrefix("video/") ? "play.rectangle.fill" : (lowerMime.hasPrefix("image/") ? "photo.fill" : "doc.fill"))
                                                     .foregroundStyle(.secondary)
                                             }
                                         }

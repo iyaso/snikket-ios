@@ -82,6 +82,7 @@ extension Cipher {
         
         open func encrypt(iv: Data, key: Data, provider: CipherDataProvider, consumer: CipherDataConsumer, chunkSize: Int = 512*1024) -> Data {
             let ctx = EVP_CIPHER_CTX_new();
+            defer { EVP_CIPHER_CTX_free(ctx); }
         
             EVP_EncryptInit_ex(ctx, key.count == 32 ? EVP_aes_256_gcm() : EVP_aes_128_gcm(), nil, nil, nil);
             EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, Int32(iv.count), nil);
@@ -164,6 +165,7 @@ extension Cipher {
         
         open func decrypt(iv: Data, key: Data, provider: CipherDataProvider, consumer: CipherDataConsumer, chunkSize: Int = 512 * 1024) -> Bool {
             let ctx = EVP_CIPHER_CTX_new();
+            defer { EVP_CIPHER_CTX_free(ctx); }
             EVP_DecryptInit_ex(ctx, key.count == 32 ? EVP_aes_256_gcm() : EVP_aes_128_gcm(), nil, nil, nil);
             EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, Int32(iv.count), nil);
             key.withUnsafeBytes({ (keyBytes) -> Void in
@@ -238,7 +240,7 @@ extension Cipher {
 
         public convenience init(inputStream: InputStream, fileSize: Int, hasAuthTag: Bool) {
             if hasAuthTag {
-                self.init(inputStream: inputStream, limit: fileSize - 16);
+                self.init(inputStream: inputStream, limit: max(0, fileSize - 16));
             } else {
                 self.init(inputStream: inputStream);
             }
@@ -275,15 +277,20 @@ extension Cipher {
         }
         
         public func authTag() -> Data? {
-            guard inputStream.hasBytesAvailable else {
-                return nil;
-            }
+            var tag = Data();
             var buf = Array(repeating: UInt8(0), count: 16);
-            let read = inputStream.read(&buf, maxLength: 16);
-            guard read > 0 else {
+            while tag.count < 16 {
+                let remaining = 16 - tag.count;
+                let read = inputStream.read(&buf, maxLength: remaining);
+                if read <= 0 {
+                    break;
+                }
+                tag.append(contentsOf: buf[0..<read]);
+            }
+            guard tag.count == 16 else {
                 return nil;
             }
-            return Data(bytes: &buf, count: read);
+            return tag;
         }
         
     }
