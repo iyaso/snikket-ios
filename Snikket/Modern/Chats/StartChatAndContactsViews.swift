@@ -92,7 +92,7 @@ struct ContactsListView: View {
     private func contactRow(_ contact: ContactSummary) -> some View {
         Button {
             let key = store.openOrCreateDirectChat(account: contact.account, jid: contact.jid)
-            router.openChat(key, isRegularWidth: sizeClass == .regular)
+            router.openChat(key)
         } label: {
             HStack(spacing: 12) {
                 AvatarBadgeView(
@@ -152,7 +152,7 @@ struct StartChatSheetView: View {
                         Button {
                             let key = store.openOrCreateDirectChat(account: account, jid: candidate)
                             dismiss()
-                            router.openChat(key, isRegularWidth: sizeClass == .regular)
+                            router.openChat(key)
                         } label: {
                             Label("Message \(candidate)", systemImage: "paperplane.circle.fill")
                                 .font(.headline)
@@ -197,7 +197,7 @@ struct StartChatSheetView: View {
                             Button {
                                 let key = store.openOrCreateDirectChat(account: contact.account, jid: contact.jid)
                                 dismiss()
-                                router.openChat(key, isRegularWidth: sizeClass == .regular)
+                                router.openChat(key)
                             } label: {
                                 HStack(spacing: 12) {
                                     AvatarBadgeView(
@@ -276,7 +276,7 @@ struct AddContactSheetView: View {
                         store.addContact(account: account, jid: clean, name: displayName, preauth: preauth)
                         let key = store.openOrCreateDirectChat(account: account, jid: clean)
                         dismiss()
-                        router.openChat(key, isRegularWidth: sizeClass == .regular)
+                        router.openChat(key)
                     }
                     .font(.headline)
                     .disabled(!isValidHandle || store.primaryAccountJid == nil)
@@ -424,7 +424,7 @@ struct GlobalSearchView: View {
                     Section("Conversations") {
                         ForEach(matchingChats) { chat in
                             Button {
-                                router.openChat(chat.key, isRegularWidth: sizeClass == .regular)
+                                router.openChat(chat.key)
                             } label: {
                                 HStack(spacing: 12) {
                                     AvatarBadgeView(
@@ -450,7 +450,7 @@ struct GlobalSearchView: View {
                     Section("Messages") {
                         ForEach(messageResults) { result in
                             Button {
-                                router.openChat(result.chatKey, isRegularWidth: sizeClass == .regular)
+                                router.openChat(result.chatKey)
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {

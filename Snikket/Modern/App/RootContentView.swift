@@ -41,6 +41,12 @@ struct RootContentView: View {
         } message: {
             Text(router.incomingURLBannerError ?? "")
         }
+        .onAppear {
+            router.isRegularWidth = (sizeClass == .regular)
+        }
+        .onChange(of: sizeClass) { _, newSizeClass in
+            router.isRegularWidth = (newSizeClass == .regular)
+        }
         .onChange(of: store.hasAccounts) { _, hasAccounts in
             if hasAccounts {
                 store.maybePresentFirstOpenPermissionsSheet()
@@ -92,17 +98,20 @@ struct RootContentView: View {
                 ChatsListView()
             } detail: {
                 NavigationStack(path: $bindableRouter.chatsPath) {
-                    if let selected = router.splitSelectedChat {
-                        ConversationView(key: selected)
-                            .navigationDestination(for: AppRoute.self) { route in
-                                destinationView(for: route)
-                            }
-                    } else {
-                        ContentUnavailableView(
-                            "Select a Conversation",
-                            systemImage: "bubble.left.and.bubble.right",
-                            description: Text("Choose a chat from the sidebar or start a new one.")
-                        )
+                    Group {
+                        if let selected = router.splitSelectedChat {
+                            ConversationView(key: selected)
+                                .id(selected.id)
+                        } else {
+                            ContentUnavailableView(
+                                "Select a Conversation",
+                                systemImage: "bubble.left.and.bubble.right",
+                                description: Text("Choose a chat from the sidebar or start a new one.")
+                            )
+                        }
+                    }
+                    .navigationDestination(for: AppRoute.self) { route in
+                        destinationView(for: route)
                     }
                 }
             }

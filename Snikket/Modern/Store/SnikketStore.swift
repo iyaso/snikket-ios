@@ -220,6 +220,9 @@ final class SnikketStore {
 
     private var observers: [NSObjectProtocol] = []
     private var isStarted = false
+    private var pendingRefreshAllTask: Task<Void, Never>?
+    private var pendingMessageRefreshTask: Task<Void, Never>?
+    private var pendingMessageTargets: Set<String> = []
     #if DEBUG && targetEnvironment(simulator)
     var isPreviewDataActive = false
     #endif
@@ -299,10 +302,13 @@ final class SnikketStore {
             AvatarManager.AVATAR_CHANGED,
             Settings.SETTINGS_CHANGED,
         ]
+        // IMPORTANT: Use `queue: nil` so NotificationCenter never blocks background
+        // serial queues (such as `db_chat_store`) with `-[NSOperation waitUntilFinished]`
+        // waiting on the main thread, which would AB-BA deadlock with `DBChatStore.sync`.
         for name in names {
-            let token = nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in
-                    self?.refreshAll()
+            let token = nc.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.scheduleRefreshAll()
                 }
             }
             observers.append(token)
@@ -315,24 +321,55 @@ final class SnikketStore {
             DBChatHistoryStore.MESSAGES_MARKED_AS_READ,
         ]
         for name in messageNames {
-            let token = nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                Task { @MainActor in
-                    self?.handleMessageNotification(note)
+            let token = nc.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+                let target: (account: String, jid: String)?
+                if let item = note.object as? ChatViewItemProtocol {
+                    target = (item.account.stringValue, item.jid.stringValue)
+                } else {
+                    target = nil
+                }
+                DispatchQueue.main.async {
+                    self?.scheduleMessageRefresh(target: target)
                 }
             }
             observers.append(token)
         }
     }
 
-    private func handleMessageNotification(_ notification: Notification) {
-        refreshChats()
-        if let item = notification.object as? ChatViewItemProtocol {
-            let key = resolveChatKey(account: item.account.stringValue, jid: item.jid.stringValue)
-            if messagesByChat[key.id] != nil {
-                loadMessages(for: key)
+    private func scheduleRefreshAll() {
+        pendingRefreshAllTask?.cancel()
+        pendingRefreshAllTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled else { return }
+            self?.refreshAll()
+        }
+    }
+
+    private func scheduleMessageRefresh(target: (account: String, jid: String)?) {
+        if let target {
+            pendingMessageTargets.insert("\(target.account)|\(target.jid)")
+        }
+        pendingMessageRefreshTask?.cancel()
+        pendingMessageRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled, let self else { return }
+            let targets = self.pendingMessageTargets
+            self.pendingMessageTargets.removeAll()
+            self.refreshChats()
+            if targets.isEmpty {
+                if let visible = AppRouter.shared.visibleChat {
+                    self.loadMessages(for: visible)
+                }
+                return
             }
-        } else if let visible = AppRouter.shared.visibleChat {
-            loadMessages(for: visible)
+            for raw in targets {
+                let parts = raw.split(separator: "|", maxSplits: 1).map(String.init)
+                guard parts.count == 2 else { continue }
+                let key = self.resolveChatKey(account: parts[0], jid: parts[1])
+                if self.messagesByChat[key.id] != nil || AppRouter.shared.visibleChat == key {
+                    self.loadMessages(for: key)
+                }
+            }
         }
     }
 

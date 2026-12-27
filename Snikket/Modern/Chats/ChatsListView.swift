@@ -35,12 +35,12 @@ struct ChatsListView: View {
             } else {
                 ForEach(store.filteredChats) { chat in
                     Button {
-                        router.openChat(chat.key, isRegularWidth: sizeClass == .regular)
+                        router.openChat(chat.key)
                     } label: {
                         ChatListRowView(
                             chat: chat,
                             avatar: store.avatarImage(account: chat.key.account, jid: chat.key.jid),
-                            isSelected: sizeClass == .regular && router.splitSelectedChat == chat.key
+                            isSelected: router.isRegularWidth && router.splitSelectedChat == chat.key
                         )
                     }
                     .buttonStyle(.plain)

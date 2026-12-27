@@ -143,6 +143,24 @@ struct AppRouterTests {
         #expect(router.chatsPath == [.chat(key)])
     }
 
+    @Test("Regular-width iPad openChat updates splitSelectedChat and clears detail stack")
+    func iPadSplitViewOpenChat() {
+        let router = AppRouter()
+        router.isRegularWidth = true
+        let chatA = ChatKey(account: "a@example.org", jid: "b@example.org", kind: .direct)
+        let chatB = ChatKey(account: "a@example.org", jid: "c@example.org", kind: .direct)
+
+        router.openChat(chatA)
+        router.push(.chatDetails(chatA), on: .chats)
+        #expect(router.splitSelectedChat == chatA)
+        #expect(router.chatsPath == [.chatDetails(chatA)])
+
+        router.openChat(chatB)
+        #expect(router.splitSelectedChat == chatB)
+        #expect(router.chatsPath.isEmpty)
+        #expect(AppRouter.isChatVisibleThreadSafe(account: "a@example.org", jid: "c@example.org"))
+    }
+
     @Test("resetForSignOut clears all navigation, onboarding, and modal state")
     func resetForSignOutClearsEverything() {
         let router = AppRouter()

@@ -7,6 +7,7 @@
 
 import Foundation
 import Observation
+import os
 import SwiftUI
 
 enum ChatKind: String, Hashable, Sendable, Codable {
@@ -128,6 +129,10 @@ final class AppRouter {
     /// Selected chat on regular-width (iPad) NavigationSplitView
     var splitSelectedChat: ChatKey?
 
+    /// Mirrors the root window's horizontal size class so modal sheets,
+    /// deep links, and notification taps route accurately on iPad.
+    var isRegularWidth: Bool = false
+
     // MARK: - Onboarding Stack State
     var onboardingPath: [OnboardingStep] = []
     var pendingInvite: PendingInviteContext?
@@ -137,8 +142,17 @@ final class AppRouter {
     var activeSheet: SheetRoute?
     var activeCallPresented: Bool = false
 
+    /// Thread-safe mirror of `visibleChat` so background queues (e.g. NotificationManager)
+    /// can check chat visibility without ever calling `DispatchQueue.main.sync`.
+    private static let visibleChatLock = OSAllocatedUnfairLock<ChatKey?>(initialState: nil)
+
     /// Tracks the currently visible chat for notification suppression
-    private(set) var visibleChat: ChatKey?
+    private(set) var visibleChat: ChatKey? {
+        didSet {
+            let current = visibleChat
+            Self.visibleChatLock.withLock { $0 = current }
+        }
+    }
 
     init() {}
 
@@ -209,10 +223,12 @@ final class AppRouter {
         onboardingPath.removeLast()
     }
 
-    func openChat(_ key: ChatKey, isRegularWidth: Bool = false) {
+    func openChat(_ key: ChatKey, isRegularWidth explicitRegularWidth: Bool? = nil) {
+        let useSplit = explicitRegularWidth ?? isRegularWidth
         activeSheet = nil
         selectedTab = .chats
-        if isRegularWidth {
+        if useSplit {
+            chatsPath.removeAll()
             splitSelectedChat = key
             visibleChat = key
         } else {
@@ -231,9 +247,15 @@ final class AppRouter {
     }
 
     func isChatVisible(account: String?, jid: String?) -> Bool {
-        guard let account, let jid, let visibleChat else { return false }
-        return visibleChat.account.caseInsensitiveCompare(account) == .orderedSame
-            && visibleChat.jid.caseInsensitiveCompare(jid) == .orderedSame
+        Self.isChatVisibleThreadSafe(account: account, jid: jid)
+    }
+
+    nonisolated static func isChatVisibleThreadSafe(account: String?, jid: String?) -> Bool {
+        guard let account, let jid else { return false }
+        let current = visibleChatLock.withLock { $0 }
+        guard let current else { return false }
+        return current.account.caseInsensitiveCompare(account) == .orderedSame
+            && current.jid.caseInsensitiveCompare(jid) == .orderedSame
     }
 
     func presentSheet(_ sheet: SheetRoute) {

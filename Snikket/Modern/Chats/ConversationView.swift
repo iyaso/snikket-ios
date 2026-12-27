@@ -168,7 +168,11 @@ struct ConversationView: View {
             }
         }
         .task(id: key.id) {
-            SilentOMEMOManager.prepareSilentEncryption(account: BareJID(key.account), peer: BareJID(key.jid))
+            let accountJid = BareJID(key.account)
+            let peerJid = BareJID(key.jid)
+            Task.detached(priority: .utility) {
+                SilentOMEMOManager.prepareSilentEncryption(account: accountJid, peer: peerJid)
+            }
             store.loadMessages(for: key)
             store.markChatAsRead(key)
             router.markChatVisible(key)
@@ -515,15 +519,24 @@ private struct MessageBubbleRow: View {
                     }
 
                     if message.isError {
-                        Button(action: onRetry) {
+                        if message.isOutgoing {
+                            Button(action: onRetry) {
+                                Label(
+                                    message.errorDescription ?? "Not sent — Tap to retry",
+                                    systemImage: "exclamationmark.circle.fill"
+                                )
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.red)
+                            }
+                            .buttonStyle(.plain)
+                        } else {
                             Label(
-                                message.errorDescription ?? "Not sent — Tap to retry",
-                                systemImage: "exclamationmark.circle.fill"
+                                message.errorDescription ?? "Could not decrypt message",
+                                systemImage: "lock.slash"
                             )
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 .offset(x: dragOffset)

@@ -386,19 +386,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
     
     static func isChatVisible(account acc: String?, with j: String?) -> Bool {
-        guard let account = acc, let jid = j else {
-            return false;
-        }
-        if Thread.isMainThread {
-            return MainActor.assumeIsolated {
-                AppRouter.shared.isChatVisible(account: account, jid: jid)
-            }
-        }
-        return DispatchQueue.main.sync {
-            MainActor.assumeIsolated {
-                AppRouter.shared.isChatVisible(account: account, jid: jid)
-            }
-        }
+        AppRouter.isChatVisibleThreadSafe(account: acc, jid: j)
     }
     
     static func getChatController(visible: Bool) -> BaseChatViewController? {
