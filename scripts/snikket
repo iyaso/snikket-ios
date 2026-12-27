@@ -438,9 +438,11 @@ run_simulator() {
 
     local app="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Snikket.app"
     [ -d "$app" ] || die "simulator app was not produced at $app"
-    note "Installing and launching Snikket"
+    local app_bundle_id
+    app_bundle_id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist" 2>/dev/null || echo "$BUNDLE_ID")
+    note "Installing and launching Snikket ($app_bundle_id)"
     xcrun simctl install "$SIMULATOR_UDID" "$app"
-    xcrun simctl terminate "$SIMULATOR_UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+    xcrun simctl terminate "$SIMULATOR_UDID" "$app_bundle_id" >/dev/null 2>&1 || true
 
     local launch_environment=()
     if [ -n "${SNIKKET_TEST_JID:-}" ]; then
@@ -453,9 +455,9 @@ run_simulator() {
     # Expanding an empty array under 'set -u' fails on macOS bash 3.2, so
     # launch_environment is only used on the branch where it has entries.
     if [ -n "${SNIKKET_TEST_JID:-}" ] || [ -n "${SNIKKET_TEST_PASSWORD:-}" ]; then
-        launch_result=$(env "${launch_environment[@]}" xcrun simctl launch "$SIMULATOR_UDID" "$BUNDLE_ID")
+        launch_result=$(env "${launch_environment[@]}" xcrun simctl launch "$SIMULATOR_UDID" "$app_bundle_id")
     else
-        launch_result=$(xcrun simctl launch "$SIMULATOR_UDID" "$BUNDLE_ID")
+        launch_result=$(xcrun simctl launch "$SIMULATOR_UDID" "$app_bundle_id")
     fi
     echo "$launch_result"
     launch_pid=${launch_result##*: }

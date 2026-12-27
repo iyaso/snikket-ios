@@ -199,15 +199,16 @@ set -euo pipefail
 cd $REMOTE_DIR
 $(select_sim_snippet)
 UDID=\$(choose_udid)
+APP="build/DerivedData/Build/Products/Debug-iphonesimulator/Snikket.app"
+APP_BUNDLE_ID=\$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "\$APP/Info.plist" 2>/dev/null || echo "$BUNDLE_ID")
 xcrun simctl bootstatus "\$UDID" -b
-xcrun simctl terminate "\$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+xcrun simctl terminate "\$UDID" "\$APP_BUNDLE_ID" >/dev/null 2>&1 || true
 if [ "\$RESET" = "1" ]; then
-    xcrun simctl uninstall "\$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-    APP="build/DerivedData/Build/Products/Debug-iphonesimulator/Snikket.app"
+    xcrun simctl uninstall "\$UDID" "\$APP_BUNDLE_ID" >/dev/null 2>&1 || true
     [ -d "\$APP" ] || { echo "error: \$APP not built" >&2; exit 1; }
     xcrun simctl install "\$UDID" "\$APP"
 fi
-xcrun simctl launch "\$UDID" "$BUNDLE_ID" $quoted_args
+xcrun simctl launch "\$UDID" "\$APP_BUNDLE_ID" $quoted_args
 EOF
 }
 
