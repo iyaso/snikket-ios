@@ -27,7 +27,6 @@ import Shared
 import WebRTC
 import BackgroundTasks
 
-@UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
     
     fileprivate let backgroundRefreshTaskIdentifier = "org.tigase.messenger.mobile.refresh";
@@ -83,8 +82,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             }
         }
         _ = JingleManager.instance;
-
-        setUIAppearances()
         
         NotificationManager.instance.initialize(provider: MainNotificationManagerProvider());
         #if DEBUG && targetEnvironment(simulator)
@@ -106,9 +103,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         #endif
         Settings.setDefaultSettings()
         AccountSettings.initialize();
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { (granted, error) in
-            // sending notifications not granted!
-        }
         UNUserNotificationCenter.current().delegate = self.notificationCenterDelegate;
         let categories = [
             UNNotificationCategory(identifier: "MESSAGE", actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "New message", options: [.customDismissAction])
@@ -125,39 +119,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(AppDelegate.pushNotificationRegistrationFailed), name: Notification.Name("pushNotificationsRegistrationFailed"), object: nil);
         NotificationCenter.default.addObserver(self, selector: #selector(AppDelegate.accountsChanged), name: AccountManager.ACCOUNT_CHANGED, object: nil);
         updateApplicationIconBadgeNumber(completionHandler: nil);
-        
-        if #available(iOS 13, *) {
-        } else {
-            application.setMinimumBackgroundFetchInterval(UIApplication.backgroundFetchIntervalMinimum);
-        }
-        
-        (self.window?.rootViewController as? UISplitViewController)?.preferredDisplayMode = .allVisible;
-        if AccountManager.getAccounts().isEmpty {
-            self.window?.rootViewController = UIStoryboard(name: "Welcome", bundle: nil).instantiateViewController(withIdentifier: "WelcomeScreenNavigationController");
-        }
-        
-//        let callConfig = CXProviderConfiguration(localizedName: "Tigase Messenger");
-//        self.callProvider = CXProvider(configuration: callConfig);
-//        DispatchQueue.main.asyncAfter(deadline: DispatchTime.now() + 5.0) {
-//            let uuid = UUID();
-//            let handle = CXHandle(type: CXHandle.HandleType.generic, value: "andrzej.wojcik@tigase.org");
-//
-//            let startCallAction = CXStartCallAction(call: uuid, handle: handle);
-//            startCallAction.handle = handle;
-//
-//            let transaction = CXTransaction(action: startCallAction);
-//            let callController = CXCallController();
-//            callController.request(transaction, completion: { (error) in
-//                CXErrorCodeRequestTransactionError.invalidAction
-//                print("call request:", error?.localizedDescription);
-//            })
-//            DispatchQueue.main.asyncAfter(deadline: DispatchTime.now() + 30.0, execute: {
-//                print("finished!", callController);
-//            })
-//        }
-//
-        let stackViewAppearance = UIStackView.appearance(whenContainedInInstancesOf: [UINavigationBar.self])
-        stackViewAppearance.spacing = 5
         return true
     }
     
@@ -185,18 +146,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
     
     @objc func accountsChanged(_ notification: Notification) {
-        DispatchQueue.main.async {
-            if let rootView = self.window?.rootViewController {
-                let normalMode: Bool = rootView is UISplitViewController;
-                let expNormalMode = !AccountManager.getAccounts().isEmpty;
-                if normalMode != expNormalMode {
-                    if expNormalMode {
-                        (UIApplication.shared.delegate as? AppDelegate)?.hideSetupGuide();
-                    } else {
-                        self.window?.rootViewController = UIStoryboard(name: "Welcome", bundle: nil).instantiateViewController(withIdentifier: "WelcomeScreenNavigationController");
-                    }
-                }
-            }
+        Task { @MainActor in
+            SnikketStore.shared.refreshAccounts()
         }
     }
 
@@ -291,36 +242,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
-        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return false;
+        Task { @MainActor in
+            AppRouter.shared.handleIncomingURL(url)
         }
-        
-        print("got url to open:", components);
-        guard let xmppUri = XmppUri(url: url) else {
-            return false;
-        }
-        print("got xmpp url with jid:", xmppUri.jid, "action:", xmppUri.action as Any, "params:", xmppUri.dict as Any);
-
-        if let action = xmppUri.action {
-            self.open(xmppUri: xmppUri, action: action);
-            return true;
-        } else {
-            DispatchQueue.main.async {
-                let alert = UIAlertController(title: NSLocalizedString("Open URL", comment: "Alert title"), message: String.localizedStringWithFormat(NSLocalizedString("What do you want to do with %@?", comment: "Placeholder is xmpp: URI"), url as CVarArg), preferredStyle: .alert);
-                alert.addAction(UIAlertAction(title: NSLocalizedString("Open chat", comment: "Action: open a chat with a JID"), style: .default, handler: { (action) in
-                    self.open(xmppUri: xmppUri, action: .message);
-                }))
-                alert.addAction(UIAlertAction(title: NSLocalizedString("Join group", comment: "Action: Join the supplied JID as a group"), style: .default, handler: { (action) in
-                    self.open(xmppUri: xmppUri, action: .join);
-                }))
-                alert.addAction(UIAlertAction(title: NSLocalizedString("Add contact", comment: "Action: add the provided JID as a new contact"), style: .default, handler: { (action) in
-                    self.open(xmppUri: xmppUri, action: .roster);
-                }))
-                alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil));
-                self.window?.rootViewController?.present(alert, animated: true, completion: nil);
-            }
-            return false;
-        }
+        return true
     }
     
     fileprivate func open(xmppUri: XmppUri, action: XmppUri.Action, then: (()->Void)? = nil) {
@@ -464,13 +389,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         guard let account = acc, let jid = j else {
             return false;
         }
-        
-        guard let baseChatController = AppDelegate.getChatController(visible: true) else {
-            return false;
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated {
+                AppRouter.shared.isChatVisible(account: account, jid: jid)
+            }
         }
-        
-        print("comparing", baseChatController.account.stringValue, account, baseChatController.jid.stringValue, jid);
-        return (baseChatController.account == BareJID(account)) && (baseChatController.jid == BareJID(jid));
+        return DispatchQueue.main.sync {
+            MainActor.assumeIsolated {
+                AppRouter.shared.isChatVisible(account: account, jid: jid)
+            }
+        }
     }
     
     static func getChatController(visible: Bool) -> BaseChatViewController? {
@@ -679,9 +607,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     
     func updateApplicationIconBadgeNumber(completionHandler: (()->Void)?) {
         NotificationManager.instance.provider.countBadge(withThreadId: nil, completionHandler: { count in
-            DispatchQueue.main.async {
-                print("setting badge to", count);
-                UIApplication.shared.applicationIconBadgeNumber = count;
+            Task { @MainActor in
+                try? await UNUserNotificationCenter.current().setBadgeCount(count)
                 completionHandler?();
             }
         });
@@ -728,8 +655,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func hideSetupGuide() {
-        self.window?.rootViewController = UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController();
-        (self.window?.rootViewController as? UISplitViewController)?.preferredDisplayMode = .allVisible;
+        Task { @MainActor in
+            SnikketStore.shared.refreshAccounts()
+        }
     }
     
     private func isSimulatorOrTestFlight() -> Bool {

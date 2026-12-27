@@ -231,52 +231,9 @@ class NotificationCenterDelegate: NSObject, UNUserNotificationCenterDelegate {
     }
     
     private func openChatView(on account: BareJID, with jid: BareJID, completionHandler: @escaping ()->Void) {
-        var topController = UIApplication.shared.keyWindow?.rootViewController;
-        while (topController?.presentedViewController != nil) {
-            if #available(iOS 13.0, *), let tmp = topController?.presentedViewController, tmp.modalPresentationStyle != .none {
-                tmp.dismiss(animated: true, completion: {
-                    self.openChatView(on: account, with: jid, completionHandler: completionHandler);
-                });
-                return;
-            } else {
-                topController = topController?.presentedViewController;
-            }
-        }
-        
-        if topController != nil {
-            guard let chat = DBChatStore.instance.getChat(for: account, with: jid), let controller = viewController(for: chat) else {
-                completionHandler();
-                return;
-            }
-            
-            let navigationController = controller;
-            let destination = navigationController.visibleViewController ?? controller;
-            
-            if let baseChatViewController = destination as? BaseChatViewController {
-                baseChatViewController.account = account;
-                baseChatViewController.jid = jid;
-            }
-            destination.hidesBottomBarWhenPushed = true;
-            
-            if let chatController = AppDelegate.getChatController(visible: false), let navController = chatController.parent as? UINavigationController {
-                navController.pushViewController(destination, animated: true);
-                var viewControllers = navController.viewControllers;
-                if !viewControllers.isEmpty {
-                    var i = 0;
-                    while viewControllers[i] != chatController {
-                        i = i + 1;
-                    }
-                    while (!viewControllers.isEmpty) && i > 0 && viewControllers[i] != destination {
-                        viewControllers.remove(at: i);
-                        i = i - 1;
-                    }
-                    navController.viewControllers = viewControllers;
-                }
-            } else {
-                topController!.showDetailViewController(controller, sender: self);
-            }
-        } else {
-            print("No top controller!");
+        Task { @MainActor in
+            AppRouter.shared.handleNotificationTap(account: account.stringValue, sender: jid.stringValue)
+            completionHandler()
         }
     }
     
