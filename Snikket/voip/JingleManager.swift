@@ -136,7 +136,10 @@ class JingleManager: JingleSessionManager, XmppServiceEventHandler {
                     self.sessionTerminated(account: e.sessionObject.userBareJid!, with: e.jid, sid: id);
                 case .accept(let id):
                     let account = e.sessionObject.userBareJid!;
-                    self.sessionTerminated(account: account, sid: id);
+                    // Another of our own devices accepted this incoming call.
+                    // Never terminate our own session if WE already accepted it locally
+                    // (e.g., server reflecting our own <accept/> back to us).
+                    self.sessionTerminatedIfNotAccepted(account: account, sid: id);
                 case .reject(let id):
                     let account = e.sessionObject.userBareJid!;
                     if CallManager.isAvailable && account != e.jid.bareJid, let session = self.session(for: account, with: e.jid, sid: id) {
@@ -146,9 +149,10 @@ class JingleManager: JingleSessionManager, XmppServiceEventHandler {
                     self.sessionTerminated(account: account, sid: id);
                 case .proceed(let id):
                     let account = e.sessionObject.userBareJid!;
-                    // Another of our resources accepted this incoming call.
+                    // Another of our resources accepted this incoming call (e.g. sent carbon).
+                    // Never terminate if WE already accepted this session locally.
                     if e.jid.bareJid == account {
-                        self.sessionTerminated(account: account, sid: id);
+                        self.sessionTerminatedIfNotAccepted(account: account, sid: id);
                         return;
                     }
                     guard CallManager.isAvailable, let session = self.session(for: account, with: e.jid, sid: id) else {
@@ -274,6 +278,17 @@ class JingleManager: JingleSessionManager, XmppServiceEventHandler {
         let toTerminate = dispatcher.sync(execute: {
             return connections.filter({(sess) -> Bool in
                 return sess.account == account && sess.sid == sid;
+            });
+        });
+        for session in toTerminate {
+            session.terminated();
+        }
+    }
+
+    private func sessionTerminatedIfNotAccepted(account: BareJID, sid: String) {
+        let toTerminate = dispatcher.sync(execute: {
+            return connections.filter({(sess) -> Bool in
+                return sess.account == account && sess.sid == sid && sess.state != .accepted;
             });
         });
         for session in toTerminate {

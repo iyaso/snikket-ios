@@ -690,16 +690,6 @@ struct ChatDetailsView: View {
     }
 
     private func startCall(video: Bool) {
-        let accountJid = BareJID(key.account)
-        let peerJid = BareJID(key.jid)
-        let media: [Call.Media] = video ? [.audio, .video] : [.audio]
-        let call = Call(account: accountJid, with: peerJid, sid: UUID().uuidString, direction: .outgoing, media: media, sessionId: nil)
-        CallManager.instance?.reportOutgoingCall(call, completionHandler: { result in
-            Task { @MainActor in
-                if case .success = result {
-                    router.activeCallPresented = true
-                }
-            }
-        })
+        CallOverlayModel.shared.startOutgoingCall(account: key.account, peer: key.jid, video: video)
     }
 }

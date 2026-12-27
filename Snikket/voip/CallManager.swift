@@ -102,6 +102,7 @@ class CallManager: NSObject, CXProviderDelegate {
         callController = CXCallController();
         pushRegistry = PKPushRegistry(queue: nil);
         super.init();
+        RTCAudioSession.sharedInstance().useManualAudio = true;
         provider.setDelegate(self, queue: nil);
         
         pushRegistry.delegate = self;
@@ -125,7 +126,7 @@ class CallManager: NSObject, CXProviderDelegate {
         update.supportsHolding = false
         provider.configuration.supportsVideo = call.media.contains(.video)
         update.hasVideo = AVCaptureDevice.authorizationStatus(for: .video) == .authorized && call.media.contains(.video)
-        update.remoteHandle = call.media.contains(.video) ? CXHandle(type: .generic, value: call.jid.stringValue) : nil
+        update.remoteHandle = CXHandle(type: .generic, value: call.jid.stringValue)
         configureAudioSession()
         provider.reportNewIncomingCall(with: call.uuid, update: update, completion: { err in
             guard let error = err else {
@@ -179,6 +180,8 @@ class CallManager: NSObject, CXProviderDelegate {
                 completionHandler(.success(Void()));
                 return;
             }
+            print("reportOutgoingCall CXStartCallAction request failed:", error);
+            self.reset();
             completionHandler(.failure(error));
         });
         
@@ -312,50 +315,65 @@ class CallManager: NSObject, CXProviderDelegate {
     }
     
     private func initiateSignaling(_ sdp: SDP, completionHandler: @escaping (Result<Void,Error>)->Void) {
-        guard let call = self.currentCall, let client = XmppService.instance.getClient(for: call.account), let presenceModule: PresenceModule = client.modulesManager.getModule(PresenceModule.ID) else {
+        guard let call = self.currentCall, let client = XmppService.instance.getClient(for: call.account) else {
+            if let call = self.currentCall {
+                provider.reportCall(with: call.uuid, endedAt: Date(), reason: .failed);
+            }
+            reset();
             completionHandler(.failure(ErrorCondition.item_not_found));
             return;
         }
-        
-        guard let presences = presenceModule.presenceStore.getPresences(for: call.jid)?.values, !presences.isEmpty else {
-            provider.reportCall(with: call.uuid, endedAt: Date(), reason: .failed);
-            completionHandler(.failure(ErrorCondition.internal_server_error));
-            return;
-        }
-       
+        let presenceModule: PresenceModule? = client.modulesManager.getModule(PresenceModule.ID);
+        let presences = presenceModule?.presenceStore.getPresences(for: call.jid)?.values;
+
         var withJingle: [JID] = [];
         var withJMI: [JID] = [];
-        for presence in presences {
-            if let jid = presence.from, let capsNode = presence.capsNode {
-                if let features = DBCapabilitiesCache.instance.getFeatures(for: capsNode) {
-                    if features.contains(JingleModule.XMLNS) && features.contains(Jingle.Transport.ICEUDPTransport.XMLNS) && features.contains("urn:xmpp:jingle:apps:rtp:audio") {
-                        withJingle.append(jid);
-                        if features.contains(JingleModule.MESSAGE_INITIATION_XMLNS) {
-                            withJMI.append(jid);
+        if let presences {
+            for presence in presences {
+                if let jid = presence.from, let capsNode = presence.capsNode {
+                    if let features = DBCapabilitiesCache.instance.getFeatures(for: capsNode) {
+                        if features.contains(JingleModule.XMLNS) && features.contains(Jingle.Transport.ICEUDPTransport.XMLNS) && features.contains("urn:xmpp:jingle:apps:rtp:audio") {
+                            withJingle.append(jid);
+                            if features.contains(JingleModule.MESSAGE_INITIATION_XMLNS) {
+                                withJMI.append(jid);
+                            }
                         }
                     }
                 }
             }
         }
-        guard !withJingle.isEmpty else {
-            completionHandler(.failure(ErrorCondition.item_not_found));
-            return;
-        }
-                
-        if withJMI.count == withJingle.count {
+
+        // Prefer XEP-0353 Jingle Message Initiation (<propose> to bare JID) whenever:
+        // - all detected Jingle resources support JMI, OR
+        // - no online presence / cached Jingle caps exist yet (e.g. push-woken Android/iOS peer).
+        if withJingle.isEmpty || withJMI.count == withJingle.count {
             guard let session = JingleManager.instance.open(for: client.sessionObject, with: JID(call.jid), sid: call.sid, role: .initiator, initiationType: .message) else {
+                provider.reportCall(with: call.uuid, endedAt: Date(), reason: .failed);
+                reset();
                 completionHandler(.failure(ErrorCondition.conflict));
                 return;
             }
             call.sessionId = session.id;
+            self.session = session;
             session.delegate = self;
-            session.initiate(descriptions: call.media.map({ Jingle.MessageInitiationAction.Description(xmlns: "urn:xmpp:jingle:apps:rtp:1", media: $0.rawValue) }), completionHandler: nil);
+            session.initiate(descriptions: call.media.map({ Jingle.MessageInitiationAction.Description(xmlns: "urn:xmpp:jingle:apps:rtp:1", media: $0.rawValue) }), completionHandler: { result in
+                switch result {
+                case .success:
+                    completionHandler(.success(Void()));
+                case .failure(let err):
+                    self.provider.reportCall(with: call.uuid, endedAt: Date(), reason: .failed);
+                    self.reset();
+                    completionHandler(.failure(err));
+                }
+            });
         } else {
             // we need to establish multiple 1-1 sessions...
             self.generateLocalDescription(completionHandler: { result in
                 switch result {
-                case .failure(_):
+                case .failure(let err):
+                    self.provider.reportCall(with: call.uuid, endedAt: Date(), reason: .failed);
                     self.reset();
+                    completionHandler(.failure(err));
                 case .success(let sdp):
                     var established = 0;
                     for jid in withJingle {
@@ -368,7 +386,11 @@ class CallManager: NSObject, CXProviderDelegate {
                     }
                     
                     if (established == 0) {
+                        self.provider.reportCall(with: call.uuid, endedAt: Date(), reason: .failed);
+                        self.reset();
                         completionHandler(.failure(ErrorCondition.conflict));
+                    } else {
+                        completionHandler(.success(Void()));
                     }
                 }
             })
@@ -397,6 +419,21 @@ class CallManager: NSObject, CXProviderDelegate {
     
     private func initiateWebRTC(for call: Call, completionHandler: @escaping (Result<Void,Error>)->Void) {
         if let module: ExternalServiceDiscoveryModule = XmppService.instance.getClient(for: call.account)?.modulesManager.getModule(ExternalServiceDiscoveryModule.ID) {
+            var completed = false
+            let lock = NSLock()
+            let finishOnce: ([RTCIceServer]) -> Void = { servers in
+                lock.lock()
+                if completed {
+                    lock.unlock()
+                    return
+                }
+                completed = true
+                lock.unlock()
+                self.initiateWebRTC(for: call, iceServers: servers, completionHandler: completionHandler)
+            }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 3.0) {
+                finishOnce([])
+            }
             module.discover(from: nil, type: nil, completionHandler: { result in
                 switch result {
                 case .success(let services):
@@ -406,9 +443,9 @@ class CallManager: NSObject, CXProviderDelegate {
                             servers.append(server);
                         }
                     }
-                    self.initiateWebRTC(for: call, iceServers: servers, completionHandler: completionHandler);
+                    finishOnce(servers);
                 case .failure(_):
-                    self.initiateWebRTC(for: call, iceServers: [], completionHandler: completionHandler);
+                    finishOnce([]);
                 }
             })
         } else {
@@ -438,16 +475,17 @@ class CallManager: NSObject, CXProviderDelegate {
                 self.currentConnection?.add(localVideoTrack, streamIds: ["RTCmS"]);
                 self.delegate?.callManager(self, didReceiveLocalVideoCapturer: localVideoCapturer);
 
-                if let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front }), let format = RTCCameraVideoCapturer.format(for: device, preferredOutputPixelFormat: localVideoCapturer.preferredOutputPixelFormat()) {
+                if let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front }) ?? RTCCameraVideoCapturer.captureDevices().first,
+                   let format = RTCCameraVideoCapturer.format(for: device, preferredOutputPixelFormat: localVideoCapturer.preferredOutputPixelFormat()) {
                     print("starting video capture on:", device, " with:", format, " fps:", RTCCameraVideoCapturer.fps(for: format));
                     self.localCameraDeviceID = device.uniqueID;
                     localVideoCapturer.startCapture(with: device, format: format, fps: RTCCameraVideoCapturer.fps(for:  format), completionHandler: { error in
-                        print("video capturer started!");
-
+                        print("video capturer started!", error as Any);
                     });
                     completionHandler(.success(Void()));
                 } else {
-                    completionHandler(.failure(ErrorCondition.not_authorized));
+                    // Gracefully degrade to audio-only if camera capture is unavailable
+                    completionHandler(.success(Void()));
                 }
             } else {
                 completionHandler(.success(Void()));
@@ -462,10 +500,31 @@ class CallManager: NSObject, CXProviderDelegate {
             let audioSession = RTCAudioSession.sharedInstance()
             audioSession.lockForConfiguration()
             let configuration = RTCAudioSessionConfiguration.webRTC()
-            configuration.categoryOptions = [.allowBluetoothA2DP,.duckOthers,
-                                             .allowBluetooth]
+            configuration.category = AVAudioSession.Category.playAndRecord.rawValue
+            configuration.mode = AVAudioSession.Mode.voiceChat.rawValue
+            configuration.categoryOptions = [.allowBluetooth, .allowBluetoothA2DP]
             try? audioSession.setConfiguration(configuration)
             audioSession.unlockForConfiguration()
+        }
+    }
+
+    func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+        RTCDispatcher.dispatchAsync(on: RTCDispatcherQueueType.typeAudioSession) {
+            let rtcSession = RTCAudioSession.sharedInstance()
+            rtcSession.lockForConfiguration()
+            rtcSession.audioSessionDidActivate(audioSession)
+            rtcSession.isAudioEnabled = true
+            rtcSession.unlockForConfiguration()
+        }
+    }
+
+    func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+        RTCDispatcher.dispatchAsync(on: RTCDispatcherQueueType.typeAudioSession) {
+            let rtcSession = RTCAudioSession.sharedInstance()
+            rtcSession.lockForConfiguration()
+            rtcSession.audioSessionDidDeactivate(audioSession)
+            rtcSession.isAudioEnabled = false
+            rtcSession.unlockForConfiguration()
         }
     }
     
@@ -488,6 +547,12 @@ class CallManager: NSObject, CXProviderDelegate {
         // here we should wait till XMPPClient is connected..
         
         DispatchQueue.main.async {
+            if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                AVCaptureDevice.requestAccess(for: .audio) { _ in }
+            }
+            if call.media.contains(.video), AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+                AVCaptureDevice.requestAccess(for: .video) { _ in }
+            }
             self.accountConnected = { account in
                 guard call.account == account, XmppService.instance.getClient(for: account)?.state ?? .disconnected == .connected else {
                     return;
@@ -500,8 +565,10 @@ class CallManager: NSObject, CXProviderDelegate {
                         action.fulfill();
                         session.delegate = self;
                         session.accept();
-                    case .failure(_):
+                    case .failure(let err):
+                        print("initiateWebRTC failed on incoming answer:", err);
                         action.fail();
+                        self.reset();
                     }
                 })
 
@@ -549,14 +616,10 @@ class CallManager: NSObject, CXProviderDelegate {
     }
     
     private func showCallController() {
-        var topController = UIApplication.shared.keyWindow?.rootViewController;
-        while (topController?.presentedViewController != nil) {
-            topController = topController?.presentedViewController;
+        Task { @MainActor in
+            CallOverlayModel.shared.attachToCallManager()
+            CallOverlayModel.shared.callDidStart(self)
         }
-
-        let controller = UIStoryboard(name: "VoIP", bundle: nil).instantiateViewController(withIdentifier: "VideoCallController") as! VideoCallController;
-        self.delegate = controller;
-        topController?.show(controller, sender: self);
     }
     
     func switchCameraDevice() {
@@ -577,7 +640,8 @@ class CallManager: NSObject, CXProviderDelegate {
         let muteCallAction = CXSetMutedCallAction(call: call.uuid, muted: value);
         callController.request(CXTransaction(action: muteCallAction), completion: { error in
             if let error = error {
-                fatalError(error.localizedDescription)
+                print("muteCall failed:", error.localizedDescription)
+                self.localAudioTrack?.isEnabled = !value
             }
         });
     }
@@ -767,13 +831,14 @@ extension CallManager: RTCPeerConnectionDelegate {
     }
     
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
+        print("ICE connection state changed:", newState.rawValue)
         switch newState {
-        case .disconnected:
+        case .failed, .closed:
             guard let call = self.currentCall else {
                 return;
             }
             self.endCall(call);
-        case .connected:
+        case .connected, .completed:
             DispatchQueue.main.async {
                 self.changeCallState(.connected);
             }

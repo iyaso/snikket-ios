@@ -31,7 +31,7 @@ struct RootContentView: View {
         .fullScreenCover(isPresented: $bindableRouter.activeCallPresented) {
             CallOverlayView(model: callModel)
         }
-        .alert("Link Error", isPresented: Binding(
+        .alert("Notice", isPresented: Binding(
             get: { router.incomingURLBannerError != nil },
             set: { if !$0 { router.incomingURLBannerError = nil } }
         )) {

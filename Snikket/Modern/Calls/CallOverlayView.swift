@@ -41,12 +41,88 @@ final class CallOverlayModel: CallManagerDelegate {
     }
 
     func attachToCallManager() {
+        CallManager.initializeCallManager()
         CallManager.instance?.delegate = self
+    }
+
+    func startOutgoingCall(account: String, peer: String, video: Bool) {
+        Task { @MainActor in
+            let audioGranted = await requestMediaAccess(.audio)
+            guard audioGranted else {
+                AppRouter.shared.incomingURLBannerError = "Microphone access is required to place calls. Enable it in Settings → Privacy → Microphone."
+                return
+            }
+            var media: [Call.Media] = [.audio]
+            if video {
+                let videoGranted = await requestMediaAccess(.video)
+                if videoGranted {
+                    media.append(.video)
+                }
+            }
+
+            attachToCallManager()
+            guard let manager = CallManager.instance else {
+                AppRouter.shared.incomingURLBannerError = "Calling is currently unavailable on this device."
+                return
+            }
+
+            let accountJid = BareJID(account)
+            let peerJid = BareJID(peer)
+            let call = Call(
+                account: accountJid,
+                with: peerJid,
+                sid: UUID().uuidString,
+                direction: .outgoing,
+                media: media,
+                sessionId: nil
+            )
+
+            self.accountJid = account
+            self.peerJid = peer
+            self.peerName = PEPDisplayNameModule.getDisplayName(account: accountJid, for: peerJid)
+            self.isVideoCall = media.contains(.video)
+            self.statusText = "Calling…"
+            self.isConnected = false
+            self.connectedAt = nil
+            self.isMuted = false
+            self.isCameraEnabled = media.contains(.video)
+
+            manager.reportOutgoingCall(call) { result in
+                Task { @MainActor in
+                    switch result {
+                    case .success:
+                        self.isPresented = true
+                        AppRouter.shared.activeCallPresented = true
+                    case .failure(let error):
+                        self.isPresented = false
+                        AppRouter.shared.activeCallPresented = false
+                        AppRouter.shared.incomingURLBannerError = "Could not start call: \(error.localizedDescription)"
+                    }
+                }
+            }
+        }
+    }
+
+    private func requestMediaAccess(_ type: AVMediaType) async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: type) {
+        case .authorized:
+            return true
+        case .notDetermined:
+            return await AVCaptureDevice.requestAccess(for: type)
+        case .denied, .restricted:
+            return false
+        @unknown default:
+            return false
+        }
     }
 
     func toggleMute() {
         isMuted.toggle()
-        CallManager.instance?.localAudioTrack?.isEnabled = !isMuted
+        if let manager = CallManager.instance, let call = manager.currentCall {
+            manager.muteCall(call, value: isMuted)
+        } else {
+            CallManager.instance?.localAudioTrack?.isEnabled = !isMuted
+        }
     }
 
     func toggleSpeaker() {
