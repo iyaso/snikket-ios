@@ -35,7 +35,12 @@ Commands:
   deps                            Sync and run ./scripts/snikket deps
   build                           Sync and build Snikket for iOS Simulator
   run [LAUNCH_ARGS...]            Sync, build, install, and launch on Simulator
-  test [XCODEBUILD_ARGS...]       Sync and run xcodebuild test (Swift Testing)
+  test [XCODEBUILD_ARGS...]       Sync and run xcodebuild test (SnikketTests + SnikketUITests)
+  unit [XCODEBUILD_ARGS...]       Sync and run SnikketTests only (unit, WebRTC loopback, deadlock)
+  uitest                          Sync and run SnikketUITests on both iPhone and iPad Simulators
+  device-build                    Sync and verify arm64 iphoneos physical device compilation
+  verify-static                   Run local static guardrails (no Mac required)
+  verify                          Run FULL quality gate: static + doctor + unit + iPhone/iPad UI tests + arm64 device build
   logs                            Stream Snikket logs from the booted Simulator
   screenshot OUT_PNG [ARGS...]    Capture booted Simulator screenshot to OUT_PNG
                                   Pass --clean-statusbar for 9:41 / full signal
@@ -83,6 +88,17 @@ choose_udid() {
         fi
     fi
     [ -n "$line" ] || { echo "error: no available simulator found" >&2; exit 1; }
+    udid=$(printf '%s\n' "$line" | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
+    echo "$udid"
+}
+choose_ipad_udid() {
+    local devices line udid
+    devices=$(xcrun simctl list devices available)
+    line=$(printf '%s\n' "$devices" | awk '/iPad/ && /\(Booted\)$/ { print; exit }')
+    if [ -z "$line" ]; then
+        line=$(printf '%s\n' "$devices" | awk '/iPad/ { print; exit }')
+    fi
+    [ -n "$line" ] || { echo "error: no available iPad simulator found" >&2; exit 1; }
     udid=$(printf '%s\n' "$line" | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
     echo "$udid"
 }
@@ -167,6 +183,175 @@ xcodebuild \
     $extra_args \
     test
 EOF
+}
+
+cmd_unit() {
+    cmd_test -only-testing:SnikketTests "$@"
+}
+
+cmd_uitest() {
+    sync_repo
+    note "Running SnikketUITests on BOTH iPhone and iPad Simulators on $MAC_HOST"
+    local sim_env="${SNIKKET_SIMULATOR:-}"
+    ssh "$MAC_HOST" "SNIKKET_SIMULATOR=$(printf '%q' "$sim_env") bash -s" <<EOF
+set -euo pipefail
+cd $REMOTE_DIR
+$(select_sim_snippet)
+if [ ! -d Frameworks/OpenSSL.xcframework ] || [ ! -d Frameworks/WebRTC.xcframework ] || [ ! -d build/DerivedData/SourcePackages/checkouts/tigase-swift ]; then
+    ./scripts/snikket deps
+fi
+IPHONE_UDID=\$(choose_udid)
+IPAD_UDID=\$(choose_ipad_udid)
+xcrun simctl bootstatus "\$IPHONE_UDID" -b
+xcrun simctl bootstatus "\$IPAD_UDID" -b
+echo "==> Building for testing once on iPhone Simulator \$IPHONE_UDID"
+xcodebuild \
+    -quiet \
+    -project Snikket.xcodeproj \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -destination "platform=iOS Simulator,id=\$IPHONE_UDID" \
+    -derivedDataPath build/DerivedData \
+    -clonedSourcePackagesDirPath build/DerivedData/SourcePackages \
+    -onlyUsePackageVersionsFromResolvedFile \
+    build-for-testing
+echo "==> Running SnikketUITests on iPhone Simulator \$IPHONE_UDID"
+xcodebuild \
+    -quiet \
+    -project Snikket.xcodeproj \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -destination "platform=iOS Simulator,id=\$IPHONE_UDID" \
+    -derivedDataPath build/DerivedData \
+    -only-testing:SnikketUITests \
+    test-without-building
+echo "==> Running SnikketUITests on iPad Simulator \$IPAD_UDID"
+xcodebuild \
+    -quiet \
+    -project Snikket.xcodeproj \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -destination "platform=iOS Simulator,id=\$IPAD_UDID" \
+    -derivedDataPath build/DerivedData \
+    -only-testing:SnikketUITests \
+    test-without-building
+EOF
+}
+
+cmd_device_build() {
+    sync_repo
+    note "Verifying arm64 iphoneos physical device build on $MAC_HOST"
+    ssh "$MAC_HOST" "bash -s" <<EOF
+set -euo pipefail
+cd $REMOTE_DIR
+xcodebuild \
+    -quiet \
+    -project Snikket.xcodeproj \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -sdk iphoneos \
+    -derivedDataPath build/DerivedDataDevice \
+    -clonedSourcePackagesDirPath build/DerivedData/SourcePackages \
+    -onlyUsePackageVersionsFromResolvedFile \
+    CODE_SIGNING_ALLOWED=NO \
+    CODE_SIGNING_REQUIRED=NO \
+    build
+echo "==> arm64 iphoneos device build SUCCEEDED"
+EOF
+}
+
+cmd_verify_static() {
+    "$ROOT/scripts/verify-static.sh"
+}
+
+cmd_verify() {
+    note "Step 1/5: Static guardrails"
+    cmd_verify_static
+
+    note "Step 2/5: Remote doctor & version check"
+    sync_repo
+    remote_sh "./scripts/snikket doctor && ./scripts/snikket version check"
+
+    note "Step 3/5: Build for testing + SnikketTests (unit, WebRTC loopback, deadlock stress)"
+    local sim_env="${SNIKKET_SIMULATOR:-}"
+    ssh "$MAC_HOST" "SNIKKET_SIMULATOR=$(printf '%q' "$sim_env") bash -s" <<EOF
+set -euo pipefail
+cd $REMOTE_DIR
+if [ -f .env.local ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . ./.env.local
+    set +a
+fi
+$(select_sim_snippet)
+if [ ! -d Frameworks/OpenSSL.xcframework ] || [ ! -d Frameworks/WebRTC.xcframework ] || [ ! -d build/DerivedData/SourcePackages/checkouts/tigase-swift ]; then
+    ./scripts/snikket deps
+fi
+IPHONE_UDID=\$(choose_udid)
+IPAD_UDID=\$(choose_ipad_udid)
+xcrun simctl bootstatus "\$IPHONE_UDID" -b
+xcrun simctl bootstatus "\$IPAD_UDID" -b
+
+echo "==> Building for testing once"
+xcodebuild \
+    -quiet \
+    -project Snikket.xcodeproj \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -destination "platform=iOS Simulator,id=\$IPHONE_UDID" \
+    -derivedDataPath build/DerivedData \
+    -clonedSourcePackagesDirPath build/DerivedData/SourcePackages \
+    -onlyUsePackageVersionsFromResolvedFile \
+    build-for-testing
+
+echo "==> Running SnikketTests (unit + WebRTC loopback + concurrency stress)"
+xcodebuild \
+    -quiet \
+    -project Snikket.xcodeproj \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -destination "platform=iOS Simulator,id=\$IPHONE_UDID" \
+    -derivedDataPath build/DerivedData \
+    -only-testing:SnikketTests \
+    test-without-building
+
+echo "==> Step 4/5: Running SnikketUITests on iPhone Simulator (\$IPHONE_UDID)"
+xcodebuild \
+    -quiet \
+    -project Snikket.xcodeproj \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -destination "platform=iOS Simulator,id=\$IPHONE_UDID" \
+    -derivedDataPath build/DerivedData \
+    -only-testing:SnikketUITests \
+    test-without-building
+
+echo "==> Running SnikketUITests on iPad Simulator (\$IPAD_UDID)"
+xcodebuild \
+    -quiet \
+    -project Snikket.xcodeproj \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -destination "platform=iOS Simulator,id=\$IPAD_UDID" \
+    -derivedDataPath build/DerivedData \
+    -only-testing:SnikketUITests \
+    test-without-building
+
+echo "==> Step 5/5: Verifying arm64 iphoneos physical device build"
+xcodebuild \
+    -quiet \
+    -project Snikket.xcodeproj \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -sdk iphoneos \
+    -derivedDataPath build/DerivedDataDevice \
+    -clonedSourcePackagesDirPath build/DerivedData/SourcePackages \
+    -onlyUsePackageVersionsFromResolvedFile \
+    CODE_SIGNING_ALLOWED=NO \
+    CODE_SIGNING_REQUIRED=NO \
+    build
+EOF
+    note "ALL 5 VERIFICATION STAGES PASSED!"
 }
 
 cmd_logs() {
@@ -270,6 +455,11 @@ main() {
         build) cmd_build ;;
         run) cmd_run "$@" ;;
         test) cmd_test "$@" ;;
+        unit) cmd_unit "$@" ;;
+        uitest) cmd_uitest ;;
+        device-build) cmd_device_build ;;
+        verify-static) cmd_verify_static ;;
+        verify) cmd_verify ;;
         logs) cmd_logs ;;
         launch) cmd_launch "$@" ;;
         screenshot) cmd_screenshot "$@" ;;

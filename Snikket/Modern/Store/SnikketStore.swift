@@ -542,6 +542,12 @@ final class SnikketStore {
 
     @discardableResult
     func openOrCreateDirectChat(account: String, jid: String) -> ChatKey {
+        #if DEBUG && targetEnvironment(simulator)
+        if isPreviewDataActive {
+            return chats.first(where: { $0.key.account == account && $0.key.jid == jid })?.key
+                ?? ChatKey(account: account, jid: jid, kind: .direct)
+        }
+        #endif
         let accountJid = BareJID(account)
         let peerJid = BareJID(jid)
         if let existing = DBChatStore.instance.getChat(for: accountJid, with: peerJid) {

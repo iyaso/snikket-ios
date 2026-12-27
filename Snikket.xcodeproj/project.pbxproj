@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A90000020000000000000020 /* SnikketUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A90000020000000000000021 /* SnikketUITests.swift */; };
 		A9D059F2BDF3B778EE5C9DB6 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A9E7319462C3FFEB938F0AA7 /* PrivacyInfo.xcprivacy */; };
 		A9DA9E243FCE7BA78165548E /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9ED3612E371669E8C631AB2 /* SettingsViews.swift */; };
 		A90FBC2297B307C440B61EFB /* InviteFriendSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A94106CF8BE4254E6B2DC981 /* InviteFriendSheetView.swift */; };
@@ -267,6 +268,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		A90000020000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FE94E5191CCBA74F00FAE755 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FE94E5201CCBA74F00FAE755;
+			remoteInfo = Snikket;
+		};
 		A90000010000000000000010 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = FE94E5191CCBA74F00FAE755 /* Project object */;
@@ -339,6 +347,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A90000020000000000000002 /* SnikketUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SnikketUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A90000020000000000000021 /* SnikketUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnikketUITests.swift; sourceTree = "<group>"; };
 		A9E7319462C3FFEB938F0AA7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A9ED3612E371669E8C631AB2 /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
 		A94106CF8BE4254E6B2DC981 /* InviteFriendSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteFriendSheetView.swift; sourceTree = "<group>"; };
@@ -681,6 +691,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A90000020000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A90000010000000000000004 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -736,6 +753,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		A90000020000000000000006 /* SnikketUITests */ = {
+			isa = PBXGroup;
+			children = (
+				A90000020000000000000021 /* SnikketUITests.swift */,
+			);
+			path = SnikketUITests;
+			sourceTree = "<group>";
+		};
 		A9BC661C0D4B5B299BCD6C34 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
@@ -1125,6 +1150,7 @@
 				FE94E5231CCBA74F00FAE755 /* Snikket */,
 				FE4DDF541F39E0B500A4CE5A /* Snikket - Share */,
 				A90000010000000000000006 /* SnikketTests */,
+				A90000020000000000000006 /* SnikketUITests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1145,6 +1171,7 @@
 				FE759FA12370ACA4001E78D9 /* NotificationService.appex */,
 				FE759FC52370B2A4001E78D9 /* Shared.framework */,
 				A90000010000000000000002 /* SnikketTests.xctest */,
+				A90000020000000000000002 /* SnikketUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -1401,6 +1428,24 @@
 			productReference = A90000010000000000000002 /* SnikketTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		A90000020000000000000001 /* SnikketUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A90000020000000000000007 /* Build configuration list for PBXNativeTarget "SnikketUITests" */;
+			buildPhases = (
+				A90000020000000000000003 /* Sources */,
+				A90000020000000000000004 /* Frameworks */,
+				A90000020000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A90000020000000000000011 /* PBXTargetDependency */,
+			);
+			name = SnikketUITests;
+			productName = SnikketUITests;
+			productReference = A90000020000000000000002 /* SnikketUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -1432,6 +1477,11 @@
 						CreatedOnToolsVersion = 11.2;
 						LastSwiftMigration = 1120;
 						ProvisioningStyle = Automatic;
+					};
+					A90000020000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+						TestTargetID = FE94E5201CCBA74F00FAE755;
 					};
 					A90000010000000000000001 = {
 						CreatedOnToolsVersion = 16.0;
@@ -1486,6 +1536,7 @@
 			targets = (
 				FE94E5201CCBA74F00FAE755 /* Snikket */,
 				A90000010000000000000001 /* SnikketTests */,
+				A90000020000000000000001 /* SnikketUITests */,
 				FE4DDF521F39E0B500A4CE5A /* Snikket - Share */,
 				FE759FA02370ACA4001E78D9 /* NotificationService */,
 				FE759FC42370B2A4001E78D9 /* Shared */,
@@ -1494,6 +1545,13 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		A90000020000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A90000010000000000000005 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1628,6 +1686,14 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A90000020000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A90000020000000000000020 /* SnikketUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A90000010000000000000003 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1870,6 +1936,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		A90000020000000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FE94E5201CCBA74F00FAE755 /* Snikket */;
+			targetProxy = A90000020000000000000010 /* PBXContainerItemProxy */;
+		};
 		A90000010000000000000011 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = FE94E5201CCBA74F00FAE755 /* Snikket */;
@@ -2568,6 +2639,38 @@
 			};
 			name = Release;
 		};
+		A90000020000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = UPMZY82M2M;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.iyaso.snikket.dev.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Snikket;
+			};
+			name = Debug;
+		};
+		A90000020000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 2YH6MCD3C8;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.snikket.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Snikket;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -2621,6 +2724,15 @@
 			buildConfigurations = (
 				A90000010000000000000008 /* Debug */,
 				A90000010000000000000009 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A90000020000000000000007 /* Build configuration list for PBXNativeTarget "SnikketUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000020000000000000008 /* Debug */,
+				A90000020000000000000009 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

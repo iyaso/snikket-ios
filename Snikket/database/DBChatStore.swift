@@ -192,7 +192,9 @@ open class DBChatStore {
     
     func createChannel(for account: BareJID, channelJid: BareJID, participantId: String, nick: String?, state: Channel.State) -> Result<DBChannel, ErrorCondition> {
         return dispatcher.sync {
-            let accountChats = self.accountChats[account]!;
+            guard let accountChats = self.accountChats[account] else {
+                return .failure(.item_not_found);
+            }
             guard let dbChat = accountChats.get(with: channelJid) else {
                 let options = ChannelOptions(participantId: participantId, nick: nick, state: state);
                 guard let data = try? JSONEncoder().encode(options), let dataStr = String(data: data, encoding: .utf8) else {
@@ -224,7 +226,9 @@ open class DBChatStore {
     
     func createChat(for account: BareJID, jid: JID, thread: String?) -> Result<DBChat, ErrorCondition> {
         return dispatcher.sync {
-            let accountChats = self.accountChats[account]!;
+            guard let accountChats = self.accountChats[account] else {
+                return .failure(.item_not_found);
+            }
             guard let dbChat = accountChats.get(with: jid.bareJid) else {
                 let params: [String: Any?] = [ "account": account, "jid": jid.bareJid, "timestamp": Date(), "type": 0];
                 let id = try! self.openChatStmt.insert(params);
@@ -246,7 +250,9 @@ open class DBChatStore {
     
     func createRoom(for account: BareJID, context: Context, roomJid: BareJID, nickname: String, password: String?) -> Result<DBRoom, ErrorCondition> {
         return dispatcher.sync {
-            let accountChats = self.accountChats[account]!;
+            guard let accountChats = self.accountChats[account] else {
+                return .failure(.item_not_found);
+            }
             guard let dbChat = accountChats.get(with: roomJid) else {
                 let params: [String: Any?] = [ "account": account, "jid": roomJid, "timestamp": Date(), "type": 1, "nickname": nickname, "password": password];
                 let id = try! self.openRoomStmt.insert(params);

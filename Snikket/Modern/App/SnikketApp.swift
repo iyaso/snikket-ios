@@ -54,11 +54,22 @@ struct SnikketApp: App {
         let args = ProcessInfo.processInfo.arguments
         guard let idx = args.firstIndex(of: "--preview-screen"), idx + 1 < args.count else { return }
         switch args[idx + 1] {
+        case "welcome":
+            store.isPreviewDataActive = true
+            store.accounts = []
+            router.resetForSignOut()
         case "server-picker":
+            store.isPreviewDataActive = true
+            store.accounts = []
+            router.resetForSignOut()
             router.onboardingPath = [.serverPicker]
         case "sign-in":
+            store.isPreviewDataActive = true
+            store.accounts = []
+            router.resetForSignOut()
             router.onboardingPath = [.signIn(prefilledHandle: nil, serverDomain: nil)]
         case "permissions":
+            store.isPreviewDataActive = true
             router.presentSheet(.permissionsPrompt)
         case "qr-scanner":
             router.presentSheet(.qrScanner(.onboardingInvite))

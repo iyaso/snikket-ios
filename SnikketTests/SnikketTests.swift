@@ -160,7 +160,7 @@ struct AppRouterTests {
         router.openChat(chatB)
         #expect(router.splitSelectedChat == chatB)
         #expect(router.chatsPath.isEmpty)
-        #expect(AppRouter.isChatVisibleThreadSafe(account: "a@example.org", jid: "c@example.org"))
+        #expect(router.visibleChat == chatB)
     }
 
     @Test("resetForSignOut clears all navigation, onboarding, and modal state")
@@ -319,28 +319,58 @@ struct SnikketThemeTests {
 
 // MARK: - WebRTC ICE Server & PeerConnection Tests
 
-private final class DummyPeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate {
+private final class LoopbackPeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate {
+    var onCandidate: ((RTCIceCandidate) -> Void)?
+    var onIceState: ((RTCIceConnectionState) -> Void)?
+
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
     func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
+        onIceState?(newState)
+    }
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+        onCandidate?(candidate)
+    }
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
 }
 
-@Suite("WebRTC ICE & PeerConnection")
+@Suite("WebRTC ICE & Jingle SDP Loopback")
 struct WebRTCICEServerTests {
-    @Test("Creates RTCPeerConnection with RFC 7064 STUN and RFC 7065 TURN servers")
-    func createsPeerConnectionWithValidSTUNAndTURN() {
-        let delegate = DummyPeerConnectionDelegate()
-        let servers = [
-            RTCIceServer(urlStrings: ["stun:example.org:3478"]),
-            RTCIceServer(urlStrings: ["turn:example.org:3478?transport=udp"], username: "u", credential: "p", tlsCertPolicy: .insecureNoCheck),
-            RTCIceServer(urlStrings: ["turn:example.org:3478?transport=tcp"], username: "u", credential: "p", tlsCertPolicy: .insecureNoCheck),
+    @Test("Parses XEP-0215 STUN/TURN XML into RFC 7064/7065 ICE servers and creates RTCPeerConnection")
+    func parsesXEP0215ServicesAndCreatesPeerConnection() throws {
+        func makeServiceElement(type: String, host: String, port: String, transport: String, username: String? = nil, password: String? = nil) -> Element {
+            let el = Element(name: "service")
+            el.setAttribute("type", value: type)
+            el.setAttribute("host", value: host)
+            el.setAttribute("port", value: port)
+            el.setAttribute("transport", value: transport)
+            if let username { el.setAttribute("username", value: username) }
+            if let password { el.setAttribute("password", value: password) }
+            return el
+        }
+
+        let elements = [
+            makeServiceElement(type: "stun", host: "example.org", port: "3478", transport: "udp"),
+            makeServiceElement(type: "stun", host: "example.org", port: "3478", transport: "tcp"),
+            makeServiceElement(type: "turn", host: "example.org", port: "3478", transport: "udp", username: "u", password: "p"),
+            makeServiceElement(type: "turn", host: "example.org", port: "3478", transport: "tcp", username: "u", password: "p"),
+            makeServiceElement(type: "turns", host: "example.org", port: "5349", transport: "tcp", username: "u", password: "p"),
         ]
+
+        let servers = elements.compactMap { ExternalServiceDiscoveryModule.Service.parse($0)?.rtcIceServer() }
+        let urls = servers.flatMap(\.urlStrings)
+
+        #expect(urls.contains("stun:example.org:3478"))
+        #expect(!urls.contains(where: { $0.hasPrefix("stun:") && $0.contains("?transport=") }))
+        #expect(urls.contains("turn:example.org:3478?transport=udp"))
+        #expect(urls.contains("turn:example.org:3478?transport=tcp"))
+        #expect(urls.contains("turns:example.org:5349?transport=tcp"))
+
+        let delegate = LoopbackPeerConnectionDelegate()
         let pc = VideoCallController.initiatePeerConnection(iceServers: servers, withDelegate: delegate)
         #expect(pc != nil)
         pc?.close()
@@ -348,12 +378,166 @@ struct WebRTCICEServerTests {
 
     @Test("Falls back cleanly if a malformed STUN transport URI is passed")
     func fallsBackOnMalformedSTUNURI() {
-        let delegate = DummyPeerConnectionDelegate()
+        let delegate = LoopbackPeerConnectionDelegate()
         let badServers = [
             RTCIceServer(urlStrings: ["stun:example.org:3478?transport=udp"]),
         ]
         let pc = VideoCallController.initiatePeerConnection(iceServers: badServers, withDelegate: delegate)
         #expect(pc != nil)
         pc?.close()
+    }
+
+    @Test("Full 2-peer WebRTC Offer -> Jingle SDP -> Answer -> ICE candidate loopback reaches stable signaling")
+    func twoPeerWebRTCJingleSDPLoopback() async throws {
+        let initDelegate = LoopbackPeerConnectionDelegate()
+        let respDelegate = LoopbackPeerConnectionDelegate()
+
+        let initiator = try #require(VideoCallController.initiatePeerConnection(iceServers: [], withDelegate: initDelegate))
+        let responder = try #require(VideoCallController.initiatePeerConnection(iceServers: [], withDelegate: respDelegate))
+        defer {
+            initiator.close()
+            responder.close()
+        }
+
+        // Attach audio tracks exactly as CallManager.initiateWebRTC does
+        let initAudio = VideoCallController.peerConnectionFactory.audioTrack(withTrackId: "audio-init")
+        let respAudio = VideoCallController.peerConnectionFactory.audioTrack(withTrackId: "audio-resp")
+        initiator.add(initAudio, streamIds: ["RTCmS"])
+        responder.add(respAudio, streamIds: ["RTCmS"])
+
+        // Forward ICE candidates through TigaseSwift's Jingle candidate serializer/deserializer
+        initDelegate.onCandidate = { candidate in
+            if let jingleCand = Jingle.Transport.ICEUDPTransport.Candidate(fromSDP: candidate.sdp) {
+                let reconstructed = RTCIceCandidate(sdp: jingleCand.toSDP(), sdpMLineIndex: candidate.sdpMLineIndex, sdpMid: candidate.sdpMid)
+                responder.add(reconstructed) { _ in }
+            }
+        }
+        respDelegate.onCandidate = { candidate in
+            if let jingleCand = Jingle.Transport.ICEUDPTransport.Candidate(fromSDP: candidate.sdp) {
+                let reconstructed = RTCIceCandidate(sdp: jingleCand.toSDP(), sdpMLineIndex: candidate.sdpMLineIndex, sdpMid: candidate.sdpMid)
+                initiator.add(reconstructed) { _ in }
+            }
+        }
+
+        // 1. Initiator creates Offer -> SDP.parse -> setLocalDescription -> Jingle wire SDP
+        let rawOffer: RTCSessionDescription = try await withCheckedThrowingContinuation { cont in
+            initiator.offer(for: VideoCallController.defaultCallConstraints) { desc, err in
+                if let err { cont.resume(throwing: err) }
+                else if let desc { cont.resume(returning: desc) }
+                else { cont.resume(throwing: NSError(domain: "WebRTCTest", code: 1)) }
+            }
+        }
+
+        let (parsedOffer, offerSid) = try #require(SDP.parse(sdpString: rawOffer.sdp, creator: .initiator))
+        let localOfferSDP = RTCSessionDescription(type: .offer, sdp: parsedOffer.toString(withSid: offerSid))
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            initiator.setLocalDescription(localOfferSDP) { err in
+                if let err { cont.resume(throwing: err) } else { cont.resume() }
+            }
+        }
+
+        // 2. Responder receives Jingle contents -> builds SDP via SDP(contents:bundle:) -> setRemoteDescription(.offer)
+        let responderWebrtcSid = String(UInt64.random(in: 100_000...999_999_999))
+        let wireOffer = SDP(contents: parsedOffer.contents, bundle: parsedOffer.bundle)
+        let remoteOfferSDP = RTCSessionDescription(type: .offer, sdp: wireOffer.toString(withSid: responderWebrtcSid))
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            responder.setRemoteDescription(remoteOfferSDP) { err in
+                if let err { cont.resume(throwing: err) } else { cont.resume() }
+            }
+        }
+
+        // 3. Responder creates Answer -> setLocalDescription -> SDP.parse -> Jingle wire SDP
+        let rawAnswer: RTCSessionDescription = try await withCheckedThrowingContinuation { cont in
+            responder.answer(for: VideoCallController.defaultCallConstraints) { desc, err in
+                if let err { cont.resume(throwing: err) }
+                else if let desc { cont.resume(returning: desc) }
+                else { cont.resume(throwing: NSError(domain: "WebRTCTest", code: 2)) }
+            }
+        }
+
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            responder.setLocalDescription(rawAnswer) { err in
+                if let err { cont.resume(throwing: err) } else { cont.resume() }
+            }
+        }
+
+        let (parsedAnswer, _) = try #require(SDP.parse(sdpString: rawAnswer.sdp, creator: .responder))
+        let wireAnswer = SDP(contents: parsedAnswer.contents, bundle: parsedAnswer.bundle)
+        let remoteAnswerSDP = RTCSessionDescription(type: .answer, sdp: wireAnswer.toString(withSid: offerSid))
+
+        // 4. Initiator applies Responder's Jingle Answer -> stable!
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            initiator.setRemoteDescription(remoteAnswerSDP) { err in
+                if let err { cont.resume(throwing: err) } else { cont.resume() }
+            }
+        }
+
+        #expect(initiator.signalingState == .stable)
+        #expect(responder.signalingState == .stable)
+    }
+}
+
+// MARK: - Concurrency & Deadlock Stress Tests
+
+@Suite("Concurrency & Deadlock Prevention")
+struct ConcurrencyDeadlockTests {
+    @Test("Burst NotificationCenter posts from background serial queue never deadlock SnikketStore or AppDelegate")
+    @MainActor
+    func notificationBurstDoesNotDeadlock() async {
+        let store = SnikketStore.shared
+        store.start()
+
+        let bgQueue = DispatchQueue(label: "test.snikket.deadlock.stress")
+        let key = ChatKey(account: "a@example.invalid", jid: "b@example.invalid", kind: .direct)
+        AppRouter.shared.markChatVisible(key)
+
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    bgQueue.async {
+                        for _ in 0..<80 {
+                            NotificationCenter.default.post(name: DBChatStore.CHAT_UPDATED, object: nil)
+                            NotificationCenter.default.post(name: DBChatHistoryStore.MESSAGE_NEW, object: nil)
+                            NotificationCenter.default.post(name: AccountManager.ACCOUNT_CHANGED, object: nil)
+                            _ = AppDelegate.isChatVisible(account: "a@example.invalid", with: "b@example.invalid")
+                        }
+                        cont.resume()
+                    }
+                }
+            }
+            group.addTask { @MainActor in
+                for _ in 0..<25 {
+                    store.refreshChats()
+                    store.refreshAccounts()
+                    await Task.yield()
+                }
+            }
+        }
+
+        #expect(AppDelegate.isChatVisible(account: "a@example.invalid", with: "b@example.invalid"))
+        AppRouter.shared.markChatVisible(nil)
+    }
+}
+
+// MARK: - Opt-In Live Server Smoke Test (configured via .env.local)
+
+@Suite("Live XMPP Server E2E (opt-in)")
+struct LiveXMPPIntegrationTests {
+    private static var hasCredentials: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return !(env["SNIKKET_E2E_JID_1"] ?? "").isEmpty && !(env["SNIKKET_E2E_PASS_1"] ?? "").isEmpty
+    }
+
+    @Test("Connects live test account against configured XMPP server", .enabled(if: hasCredentials))
+    func liveConnectAndAuth() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let jidStr = try #require(env["SNIKKET_E2E_JID_1"])
+        let password = try #require(env["SNIKKET_E2E_PASS_1"])
+        let jid = BareJID(jidStr)
+
+        let validator = XMPPSignInValidator()
+        _ = try await validator.validate(jid: jid, password: password) { _, respond in
+            respond(false)
+        }
     }
 }

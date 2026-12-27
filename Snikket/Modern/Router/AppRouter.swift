@@ -144,13 +144,15 @@ final class AppRouter {
 
     /// Thread-safe mirror of `visibleChat` so background queues (e.g. NotificationManager)
     /// can check chat visibility without ever calling `DispatchQueue.main.sync`.
-    private static let visibleChatLock = OSAllocatedUnfairLock<ChatKey?>(initialState: nil)
+    private nonisolated static let visibleChatLock = OSAllocatedUnfairLock<ChatKey?>(initialState: nil)
 
     /// Tracks the currently visible chat for notification suppression
     private(set) var visibleChat: ChatKey? {
         didSet {
-            let current = visibleChat
-            Self.visibleChatLock.withLock { $0 = current }
+            if self === Self.shared {
+                let current = visibleChat
+                Self.visibleChatLock.withLock { $0 = current }
+            }
         }
     }
 

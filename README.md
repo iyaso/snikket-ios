@@ -26,9 +26,11 @@ Modern SwiftUI iOS client for [Snikket](https://snikket.org/) and XMPP (iOS 17.0
 `scripts/remote-mac.sh` syncs the workspace over SSH/rsync to a LAN macOS builder (defaults to `MAC_HOST=iyas@MacBookPro.local`), runs builds and Swift Testing (`SnikketTests`), and pulls Simulator screenshots back locally:
 
 ```sh
+./scripts/remote-mac.sh verify        # full gate: static guardrails + doctor + unit/WebRTC/deadlock + iPhone & iPad UI tests + arm64 device build
+./scripts/remote-mac.sh unit          # fast Swift Testing suite (unit + WebRTC 2-peer loopback + concurrency stress)
+./scripts/remote-mac.sh uitest        # XCUITest suite on both iPhone and iPad Simulators
+./scripts/remote-mac.sh device-build  # arm64 iphoneos physical device compile check
 ./scripts/remote-mac.sh doctor
-./scripts/remote-mac.sh deps
-./scripts/remote-mac.sh test
 ./scripts/remote-mac.sh run
 ./scripts/remote-mac.sh screenshot /tmp/snikket.png --clean-statusbar
 ```
