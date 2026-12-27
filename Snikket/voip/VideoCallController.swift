@@ -468,7 +468,16 @@ public class VideoCallController: UIViewController, CallManagerDelegate {
         configuration.rtcpMuxPolicy = .require;
         configuration.iceCandidatePoolSize = 5;
         
-        return JingleManager.instance.connectionFactory.peerConnection(with: configuration, constraints: defaultCallConstraints, delegate: delegate);
+        if let connection = JingleManager.instance.connectionFactory.peerConnection(with: configuration, constraints: defaultCallConstraints, delegate: delegate) {
+            return connection
+        }
+        // Fallback if any server-provided ICE URI was rejected by WebRTC.
+        if !configuration.iceServers.isEmpty {
+            os_log("peerConnection creation failed with server ICE URLs, retrying without ICE servers", log: .jingle, type: .error)
+            configuration.iceServers = []
+            return JingleManager.instance.connectionFactory.peerConnection(with: configuration, constraints: defaultCallConstraints, delegate: delegate)
+        }
+        return nil
     }
 
 }

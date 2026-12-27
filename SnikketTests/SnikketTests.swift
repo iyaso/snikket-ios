@@ -7,6 +7,8 @@
 
 import Foundation
 import Testing
+import TigaseSwift
+import WebRTC
 @testable import Snikket
 
 // MARK: - Mock Invite URL Fetcher
@@ -312,5 +314,46 @@ struct SnikketThemeTests {
         #expect(SnikketTheme.initials(for: "bob@example.org") == "BO")
         #expect(SnikketTheme.initials(for: "maria_garcia") == "MG")
         #expect(SnikketTheme.initials(for: "") == "?")
+    }
+}
+
+// MARK: - WebRTC ICE Server & PeerConnection Tests
+
+private final class DummyPeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate {
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
+    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+}
+
+@Suite("WebRTC ICE & PeerConnection")
+struct WebRTCICEServerTests {
+    @Test("Creates RTCPeerConnection with RFC 7064 STUN and RFC 7065 TURN servers")
+    func createsPeerConnectionWithValidSTUNAndTURN() {
+        let delegate = DummyPeerConnectionDelegate()
+        let servers = [
+            RTCIceServer(urlStrings: ["stun:example.org:3478"]),
+            RTCIceServer(urlStrings: ["turn:example.org:3478?transport=udp"], username: "u", credential: "p", tlsCertPolicy: .insecureNoCheck),
+            RTCIceServer(urlStrings: ["turn:example.org:3478?transport=tcp"], username: "u", credential: "p", tlsCertPolicy: .insecureNoCheck),
+        ]
+        let pc = VideoCallController.initiatePeerConnection(iceServers: servers, withDelegate: delegate)
+        #expect(pc != nil)
+        pc?.close()
+    }
+
+    @Test("Falls back cleanly if a malformed STUN transport URI is passed")
+    func fallsBackOnMalformedSTUNURI() {
+        let delegate = DummyPeerConnectionDelegate()
+        let badServers = [
+            RTCIceServer(urlStrings: ["stun:example.org:3478?transport=udp"]),
+        ]
+        let pc = VideoCallController.initiatePeerConnection(iceServers: badServers, withDelegate: delegate)
+        #expect(pc != nil)
+        pc?.close()
     }
 }
