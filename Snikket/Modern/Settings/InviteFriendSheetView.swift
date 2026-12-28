@@ -7,6 +7,7 @@
 //
 
 import CoreImage.CIFilterBuiltins
+import os
 import SwiftUI
 import TigaseSwift
 import UIKit
@@ -27,6 +28,9 @@ struct InviteFriendSheetView: View {
     @State private var serverInviteXmppURI: String?
     @State private var isGeneratingInvite = false
     @State private var copiedFeedback = false
+    @State private var renderedQRImage: UIImage?
+
+    private nonisolated static let ciContext = CIContext()
 
     private var account: AccountSnapshot? {
         store.primaryAccount
@@ -93,7 +97,7 @@ struct InviteFriendSheetView: View {
                             }
                         }
 
-                        if let qrImage = generateQRImage(from: qrPayload) {
+                        if let qrImage = renderedQRImage {
                             Image(uiImage: qrImage)
                                 .interpolation(.none)
                                 .resizable()
@@ -169,6 +173,12 @@ struct InviteFriendSheetView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .task(id: qrPayload) {
+                let payload = qrPayload
+                renderedQRImage = await Task.detached(priority: .userInitiated) {
+                    Self.generateQRImage(from: payload)
+                }.value
+            }
             .task {
                 await requestServerInviteIfConnected()
             }
@@ -179,7 +189,8 @@ struct InviteFriendSheetView: View {
         guard let accountStr = account?.jid else { return }
         let accountJid = BareJID(accountStr)
         guard let client = XmppService.instance.getClient(for: accountJid),
-              client.state == .connected else {
+              client.state == .connected,
+              let writer = client.context.writer else {
             return
         }
 
@@ -196,10 +207,14 @@ struct InviteFriendSheetView: View {
         iq.addChild(cmd)
 
         let result: (String?, String?) = await withCheckedContinuation { continuation in
-            var resumed = false
-            client.context.writer?.write(iq, callback: { response in
-                guard !resumed else { return }
-                resumed = true
+            let resumed = OSAllocatedUnfairLock(initialState: false)
+            writer.write(iq, timeout: 8, callback: { response in
+                let shouldResume = resumed.withLock { already in
+                    if already { return false }
+                    already = true
+                    return true
+                }
+                guard shouldResume else { return }
                 guard let response, (response.type ?? .error) != .error else {
                     continuation.resume(returning: (nil, nil))
                     return
@@ -227,15 +242,14 @@ struct InviteFriendSheetView: View {
         }
     }
 
-    private func generateQRImage(from string: String) -> UIImage? {
+    private nonisolated static func generateQRImage(from string: String) -> UIImage? {
         guard !string.isEmpty else { return nil }
-        let context = CIContext()
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(string.utf8)
         filter.correctionLevel = "M"
         guard let outputImage = filter.outputImage else { return nil }
         let scaled = outputImage.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        guard let cgImage = Self.ciContext.createCGImage(scaled, from: scaled.extent) else { return nil }
         return UIImage(cgImage: cgImage)
     }
 }

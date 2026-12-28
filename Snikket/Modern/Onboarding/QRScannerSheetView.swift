@@ -101,12 +101,20 @@ struct QRScannerSheetView: View {
         )
         .ignoresSafeArea()
         #else
-        if cameraPermission == .authorized {
+        switch cameraPermission {
+        case .authorized:
             CameraQRPreviewRepresentable(torchOn: torchOn) { code in
                 deliver(code)
             }
             .ignoresSafeArea()
-        } else {
+        case .notDetermined:
+            Color.black
+                .ignoresSafeArea()
+                .overlay {
+                    ProgressView()
+                        .tint(.white)
+                }
+        default:
             VStack(spacing: 16) {
                 Image(systemName: "camera.fill")
                     .font(.system(size: 44))
@@ -176,7 +184,6 @@ struct QRScannerSheetView: View {
         didDeliverCode = true
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
-        dismiss()
         onDetected(code)
     }
 
@@ -199,11 +206,14 @@ struct QRScannerSheetView: View {
                     return
                 }
             } else {
-                let request = VNDetectBarcodesRequest()
-                request.symbologies = [.qr]
-                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-                try handler.perform([request])
-                if let payload = request.results?.first?.payloadStringValue, !payload.isEmpty {
+                let payload: String? = try await Task.detached(priority: .userInitiated) {
+                    let request = VNDetectBarcodesRequest()
+                    request.symbologies = [.qr]
+                    let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                    try handler.perform([request])
+                    return request.results?.first?.payloadStringValue
+                }.value
+                if let payload, !payload.isEmpty {
                     deliver(payload)
                     return
                 }
@@ -236,63 +246,124 @@ private struct CameraQRPreviewRepresentable: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: PreviewContainerView, coordinator: Coordinator) {
-        coordinator.stopSession()
+        coordinator.stopSession(detachingFrom: uiView)
     }
 
     final class PreviewContainerView: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            updateVideoOrientation()
+        }
+
+        func updateVideoOrientation() {
+            guard let connection = previewLayer.connection else { return }
+            let orientation = window?.windowScene?.interfaceOrientation ?? .portrait
+            let angle: CGFloat
+            switch orientation {
+            case .landscapeLeft: angle = 180
+            case .landscapeRight: angle = 0
+            case .portraitUpsideDown: angle = 270
+            default: angle = 90
+            }
+            if connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            }
+        }
     }
 
     final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
         private let onDetected: (String) -> Void
-        private let session = AVCaptureSession()
-        private let sessionQueue = DispatchQueue(label: "snikket.qr.session")
+        private let sessionQueue = DispatchQueue(label: "snikket.qr.session", qos: .userInitiated)
+        private var session: AVCaptureSession?
+        private var isStopped = false
         private var hasDelivered = false
+        private var lastRequestedTorch = false
 
         init(onDetected: @escaping (String) -> Void) {
             self.onDetected = onDetected
         }
 
         func startSession(in view: PreviewContainerView) {
-            view.previewLayer.session = session
             view.previewLayer.videoGravity = .resizeAspectFill
 
-            sessionQueue.async { [weak self] in
-                guard let self else { return }
-                self.session.beginConfiguration()
+            sessionQueue.async { [weak self, weak view] in
+                guard let self, !self.isStopped else { return }
+
+                let captureSession = AVCaptureSession()
+                captureSession.beginConfiguration()
                 guard let device = AVCaptureDevice.default(for: .video),
                       let input = try? AVCaptureDeviceInput(device: device),
-                      self.session.canAddInput(input) else {
-                    self.session.commitConfiguration()
+                      captureSession.canAddInput(input) else {
+                    captureSession.commitConfiguration()
                     return
                 }
-                self.session.addInput(input)
+                captureSession.addInput(input)
 
                 let output = AVCaptureMetadataOutput()
-                if self.session.canAddOutput(output) {
-                    self.session.addOutput(output)
+                if captureSession.canAddOutput(output) {
+                    captureSession.addOutput(output)
                     output.setMetadataObjectsDelegate(self, queue: .main)
-                    output.metadataObjectTypes = [.qr]
+                    if output.availableMetadataObjectTypes.contains(.qr) {
+                        output.metadataObjectTypes = [.qr]
+                    }
                 }
-                self.session.commitConfiguration()
-                self.session.startRunning()
+                captureSession.commitConfiguration()
+
+                guard !self.isStopped else { return }
+                self.session = captureSession
+
+                DispatchQueue.main.async { [weak self, weak view] in
+                    guard let self, let view else { return }
+                    view.previewLayer.session = captureSession
+                    view.updateVideoOrientation()
+                    self.sessionQueue.async { [weak self] in
+                        guard let self, !self.isStopped else { return }
+                        if !captureSession.isRunning {
+                            captureSession.startRunning()
+                        }
+                    }
+                }
             }
         }
 
         func setTorch(_ on: Bool) {
-            sessionQueue.async {
-                guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
-                try? device.lockForConfiguration()
-                device.torchMode = on ? .on : .off
-                device.unlockForConfiguration()
+            guard on != lastRequestedTorch else { return }
+            lastRequestedTorch = on
+            sessionQueue.async { [weak self] in
+                guard let self, !self.isStopped else { return }
+                Self.applyTorch(on)
             }
         }
 
-        func stopSession() {
+        func stopSession(detachingFrom view: PreviewContainerView? = nil) {
+            if let view {
+                view.previewLayer.session = nil
+            }
+            lastRequestedTorch = false
             sessionQueue.async { [weak self] in
-                self?.setTorch(false)
-                self?.session.stopRunning()
+                guard let self else { return }
+                self.isStopped = true
+                Self.applyTorch(false)
+                if let session = self.session, session.isRunning {
+                    session.stopRunning()
+                }
+                self.session = nil
+            }
+        }
+
+        private static func applyTorch(_ on: Bool) {
+            guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else { return }
+            let targetMode: AVCaptureDevice.TorchMode = on ? .on : .off
+            guard device.isTorchModeSupported(targetMode), device.torchMode != targetMode else { return }
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                device.torchMode = targetMode
+            } catch {
+                // Ignore transient hardware lock failures.
             }
         }
 

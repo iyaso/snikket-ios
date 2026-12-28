@@ -202,6 +202,31 @@ struct AppRouterTests {
         ])
         #expect(router.pendingInvite?.inviterJid == "bob@chat.example.org")
     }
+
+    @Test("Replacing an active sheet queues the next sheet until onDismiss fires")
+    func sheetReplacementQueuesUntilDismissed() {
+        let router = AppRouter()
+        router.presentSheet(.startChat)
+        #expect(router.activeSheet == .startChat)
+        #expect(router.pendingSheet == nil)
+
+        // Transitioning from New Chat -> Scan QR Code must dismiss the first sheet first
+        router.presentSheet(.qrScanner(.addContactOrJoin))
+        #expect(router.activeSheet == nil)
+        #expect(router.pendingSheet == .qrScanner(.addContactOrJoin))
+
+        // Once UIKit finishes dismissing, onDismiss promotes the queued QR scanner sheet
+        router.handleSheetDismissed()
+        #expect(router.activeSheet == .qrScanner(.addContactOrJoin))
+        #expect(router.pendingSheet == nil)
+
+        // dismissSheet clears both active and any queued sheet
+        router.presentSheet(.inviteFriend)
+        #expect(router.pendingSheet == .inviteFriend)
+        router.dismissSheet()
+        #expect(router.activeSheet == nil)
+        #expect(router.pendingSheet == nil)
+    }
 }
 
 // MARK: - OnboardingAuthError Tests

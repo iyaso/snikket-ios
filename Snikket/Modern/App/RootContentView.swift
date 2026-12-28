@@ -25,14 +25,16 @@ struct RootContentView: View {
                 OnboardingFlowView()
             }
         }
-        .sheet(item: $bindableRouter.activeSheet) { sheet in
+        .sheet(item: $bindableRouter.activeSheet, onDismiss: {
+            router.handleSheetDismissed()
+        }) { sheet in
             sheetView(for: sheet)
         }
         .fullScreenCover(isPresented: $bindableRouter.activeCallPresented) {
             CallOverlayView(model: callModel)
         }
         .alert("Notice", isPresented: Binding(
-            get: { router.incomingURLBannerError != nil },
+            get: { router.activeSheet == nil && router.incomingURLBannerError != nil },
             set: { if !$0 { router.incomingURLBannerError = nil } }
         )) {
             Button("OK", role: .cancel) {
@@ -175,7 +177,11 @@ struct RootContentView: View {
             ) { code in
                 if let parsed = InviteParser.parse(code) {
                     router.route(parsedInvite: parsed, isSignedIn: store.hasAccounts)
+                    if case .qrScanner = router.activeSheet {
+                        router.dismissSheet()
+                    }
                 } else {
+                    router.dismissSheet()
                     router.incomingURLBannerError = "That QR code is not a valid Snikket invite or XMPP link."
                 }
             }

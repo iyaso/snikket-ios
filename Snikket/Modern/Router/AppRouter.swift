@@ -159,6 +159,7 @@ final class AppRouter {
 
     // MARK: - Modal Presentation
     var activeSheet: SheetRoute?
+    private(set) var pendingSheet: SheetRoute?
     var activeCallPresented: Bool = false
 
     /// Thread-safe mirror of `visibleChat` so background queues (e.g. NotificationManager)
@@ -246,6 +247,7 @@ final class AppRouter {
 
     func openChat(_ key: ChatKey, isRegularWidth explicitRegularWidth: Bool? = nil) {
         let useSplit = explicitRegularWidth ?? isRegularWidth
+        pendingSheet = nil
         activeSheet = nil
         selectedTab = .chats
         if useSplit {
@@ -280,10 +282,26 @@ final class AppRouter {
     }
 
     func presentSheet(_ sheet: SheetRoute) {
-        activeSheet = sheet
+        if let current = activeSheet {
+            if current == sheet { return }
+            // Wait for UIKit's current modal dismissal to complete before presenting
+            // the replacement sheet so iOS/iPadOS never locks up mid-transition.
+            pendingSheet = sheet
+            activeSheet = nil
+        } else {
+            pendingSheet = nil
+            activeSheet = sheet
+        }
+    }
+
+    func handleSheetDismissed() {
+        guard activeSheet == nil, let next = pendingSheet else { return }
+        pendingSheet = nil
+        activeSheet = next
     }
 
     func dismissSheet() {
+        pendingSheet = nil
         activeSheet = nil
     }
 
@@ -297,6 +315,7 @@ final class AppRouter {
         onboardingPath.removeAll()
         pendingInvite = nil
         incomingURLBannerError = nil
+        pendingSheet = nil
         activeSheet = nil
         activeCallPresented = false
         visibleChat = nil

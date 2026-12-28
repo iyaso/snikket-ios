@@ -162,26 +162,17 @@ struct StartChatSheetView: View {
 
                 Section {
                     Button {
-                        dismiss()
-                        Task { @MainActor in
-                            router.presentSheet(.inviteFriend)
-                        }
+                        router.presentSheet(.inviteFriend)
                     } label: {
                         Label("Invite a Friend", systemImage: "qrcode")
                     }
                     Button {
-                        dismiss()
-                        Task { @MainActor in
-                            router.presentSheet(.joinGroup(jid: nil, password: nil))
-                        }
+                        router.presentSheet(.joinGroup(jid: nil, password: nil))
                     } label: {
                         Label("Join Group Chat", systemImage: "person.3.fill")
                     }
                     Button {
-                        dismiss()
-                        Task { @MainActor in
-                            router.presentSheet(.qrScanner(.addContactOrJoin))
-                        }
+                        router.presentSheet(.qrScanner(.addContactOrJoin))
                     } label: {
                         Label("Scan QR Code", systemImage: "qrcode.viewfinder")
                     }
