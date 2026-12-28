@@ -529,7 +529,13 @@ open class XmppService: Logger, EventHandler {
         
         let retryNo = client.sessionObject.getProperty(XmppService.CONNECTION_RETRY_NO_KEY, defValue: 0) + 1;
         client.sessionObject.setProperty(XmppService.CONNECTION_RETRY_NO_KEY, value: retryNo);
-        connect(client: client);
+        let delay = min(30.0, pow(2.0, Double(max(0, retryNo - 1))));
+        dispatcher.asyncAfter(deadline: .now() + delay) { [weak self, weak client] in
+            guard let self = self, let client = client, self.applicationState == .active, client.state == .disconnected else {
+                return;
+            }
+            self.connect(client: client);
+        }
     }
     
     fileprivate func connectClients() {

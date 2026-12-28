@@ -20,6 +20,7 @@
 //
 
 import Foundation
+import Shared
 import TigaseSwift
 
 public enum Settings: String {
@@ -65,7 +66,7 @@ public enum Settings: String {
         return UserDefaults.standard;
     }
     
-    public static let sharedDefaults = UserDefaults(suiteName: "group.snikket.share");
+    public static let sharedDefaults: UserDefaults? = UserDefaults(suiteName: "group.snikket.share") ?? .standard;
     
     public static func initialize() {
         let defaults: [String: Any] = [
@@ -85,7 +86,7 @@ public enum Settings: String {
             "usePublicStunServers": false,
             "imageQuality": ImageQuality.medium.rawValue,
             "videoQuality": VideoQuality.medium.rawValue,
-            "fileDownloadSizeLimit": 1,
+            "fileDownloadSizeLimit": 10,
             "SharingViaHttpUpload": true,
             "enableBookmarksSync": true,
             "messageStyling": true
@@ -132,14 +133,14 @@ public enum Settings: String {
                     if let timestamp = (v as? [String: Any])?["timestamp"] as? Date {
                         if timestamp < removeOlder {
                             self.sharedDefaults?.removeObject(forKey: k);
-                            let localUploadDirUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.snikket.shared")!.appendingPathComponent("upload", isDirectory: true).appendingPathComponent(hash, isDirectory: false);
+                            let localUploadDirUrl = DBConnection.sharedContainerURL().appendingPathComponent("upload", isDirectory: true).appendingPathComponent(hash, isDirectory: false);
                             if FileManager.default.fileExists(atPath: localUploadDirUrl.path) {
                                 try? FileManager.default.removeItem(at: localUploadDirUrl);
                             }
                         }
                     } else {
                         self.sharedDefaults?.removeObject(forKey: k);
-                        let localUploadDirUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.snikket.shared")!.appendingPathComponent("upload", isDirectory: true).appendingPathComponent(hash, isDirectory: false);
+                        let localUploadDirUrl = DBConnection.sharedContainerURL().appendingPathComponent("upload", isDirectory: true).appendingPathComponent(hash, isDirectory: false);
                         if FileManager.default.fileExists(atPath: localUploadDirUrl.path) {
                             try? FileManager.default.removeItem(at: localUploadDirUrl);
                         }

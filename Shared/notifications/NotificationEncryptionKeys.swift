@@ -24,7 +24,7 @@ import TigaseSwift
 
 public class NotificationEncryptionKeys {
     
-    private static let storage = UserDefaults(suiteName: "group.snikket.notifications")!;
+    private static let storage = UserDefaults(suiteName: "group.snikket.notifications") ?? .standard;
     
     public static func key(for account: BareJID) -> Data? {
         storage.data(forKey: account.stringValue)

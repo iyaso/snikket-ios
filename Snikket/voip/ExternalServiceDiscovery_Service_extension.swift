@@ -35,25 +35,33 @@ extension ExternalServiceDiscoveryModule.Service {
         guard !type.hasSuffix("s") || transport == .tcp else {
             return nil;
         }
+        // RFC 7064: STUN URIs do not accept ?transport= parameters; WebRTC only uses UDP STUN.
+        if type == "stun" && transport == .tcp {
+            return nil;
+        }
         guard !type.hasPrefix("turn") || username != nil else {
             return nil;
         }
         
         let url = urlString();
-        return RTCIceServer(urlStrings: [url], username: username, credential: password, tlsCertPolicy: .insecureNoCheck);
+        if type.hasPrefix("turn") {
+            return RTCIceServer(urlStrings: [url], username: username, credential: password, tlsCertPolicy: .insecureNoCheck);
+        }
+        return RTCIceServer(urlStrings: [url]);
     }
     
     private func urlString() -> String {
         let host = escapedHost();
+        let includeTransport = type.hasPrefix("turn")
         
         if let port = self.port {
-            if let transport = self.transport {
+            if includeTransport, let transport = self.transport {
                 return "\(type):\(host):\(port)?transport=\(transport.rawValue)"
             } else {
                 return "\(type):\(host):\(port)"
             }
         } else {
-            if let transport = self.transport {
+            if includeTransport, let transport = self.transport {
                 return "\(type):\(host)?transport=\(transport.rawValue)"
             } else {
                 return "\(type):\(host)"

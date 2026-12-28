@@ -49,15 +49,15 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Uses camera to capture photo for avatar and for VoIP calls</string>
+	<string>Snikket uses the camera to scan invite QR codes, take photos for chats or your profile, and make video calls.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Allows you to share your location with others</string>
+	<string>Snikket uses your location only when you choose to share a location pin in a chat.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Uses microphone for VoIP calls</string>
+	<string>Snikket uses the microphone for voice notes and voice or video calls.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Used to save attachements from conversations</string>
+	<string>Snikket saves photos and videos from conversations to your photo library when you choose to save them.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Used to select avatar</string>
+	<string>Snikket accesses your photo library when you pick photos or videos to send or set as your avatar.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
@@ -66,11 +66,9 @@
 	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
-	<key>UIMainStoryboardFile</key>
-	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UIStatusBarTintParameters</key>
 	<dict>
@@ -86,6 +84,7 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>Sentry DSN</key>
 	<string>$(SENTRY_DSN)</string>

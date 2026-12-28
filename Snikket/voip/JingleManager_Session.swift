@@ -1,5 +1,5 @@
 //
-// JingleManager_Session.swift
+// JingleManager_Session
 //
 // Siskin IM
 // Copyright (C) 2019 "Tigase, Inc." <office@tigase.com>
@@ -46,6 +46,8 @@ extension JingleManager {
         var remoteDescription: SDP?;
         
         var remoteCandidates: [[String]] = [];
+        private var isRemoteDescriptionApplied = false;
+        private let candidateLock = NSLock();
         
         private(set) var initiationType: JingleSessionInitiationType;
         
@@ -91,6 +93,13 @@ extension JingleManager {
             self.state = .initiating;
             self.remoteDescription = remoteDescription;
         }
+
+        func sendRinging() {
+            guard state != .terminated, initiationType == .message, role == .responder, let jingleModule = self.jingleModule else {
+                return;
+            }
+            jingleModule.sendMessageInitiation(action: .ringing(id: self.sid), to: self.jid);
+        }
         
         func accept() {
             state = .accepted;
@@ -132,13 +141,17 @@ extension JingleManager {
             remoteDescription = sdpAnswer;
             delegate?.session(self, setRemoteDescription: sdpAnswer);
         }
+
+        func cancel() {
+            return self.terminate(reason: .cancel);
+        }
         
-        func decline() {
-            return self.terminate(reason: .decline);
+        func decline(reason: JingleSessionTerminateReason = .decline) {
+            return self.terminate(reason: reason);
         }
         
         func transportInfo(contentName: String, creator: Jingle.Content.Creator, transport: JingleTransport) -> Bool {
-            guard let jingleModule = self.jingleModule else {
+            guard state != .terminated, jid.resource != nil, let jingleModule = self.jingleModule else {
                 return false;
             }
             
@@ -152,11 +165,19 @@ extension JingleManager {
                 return;
             }
             self.state = .terminated;
+            JingleManager.instance.markTerminated(account: account, sid: sid);
             if let jingleModule: JingleModule = self.jingleModule {
-                if initiationType == .iq || oldState == .accepted {
-                    jingleModule.terminateSession(with: jid, sid: sid, reason: reason);
+                if initiationType == .iq || oldState == .accepted || oldState == .initiating {
+                    if jid.resource != nil {
+                        jingleModule.terminateSession(with: jid, sid: sid, reason: reason);
+                    }
+                    if initiationType == .message {
+                        jingleModule.sendMessageInitiation(action: .finish(id: sid, reason: reason), to: JID(jid.bareJid));
+                    }
+                } else if role == .initiator {
+                    jingleModule.sendMessageInitiation(action: .retract(id: sid, reason: reason), to: JID(jid.bareJid));
                 } else {
-                    jingleModule.sendMessageInitiation(action: .reject(id: sid), to: jid);
+                    jingleModule.sendMessageInitiation(action: .reject(id: sid, reason: reason), to: jid);
                 }
             }
             
@@ -168,6 +189,7 @@ extension JingleManager {
                 return;
             }
             self.state = .terminated;
+            JingleManager.instance.markTerminated(account: account, sid: sid);
             self.terminateSession();
         }
 
@@ -176,42 +198,47 @@ extension JingleManager {
             self.delegate = nil;
             JingleManager.instance.close(session: self);
         }
+
+        func markRemoteDescriptionApplied() {
+            candidateLock.lock()
+            isRemoteDescriptionApplied = true
+            candidateLock.unlock()
+            receivedRemoteCandidates()
+        }
         
         func addCandidate(_ candidate: Jingle.Transport.ICEUDPTransport.Candidate, for contentName: String) {
             let sdp = candidate.toSDP();
-            
+            candidateLock.lock()
             remoteCandidates.append([contentName, sdp]);
+            candidateLock.unlock()
             receivedRemoteCandidates();
         }
         
         private func receivedRemoteCandidates() {
-            guard let delegate = self.delegate, self.remoteDescription != nil else {
+            candidateLock.lock()
+            guard isRemoteDescriptionApplied, let delegate = self.delegate, let remoteDescription = self.remoteDescription else {
+                candidateLock.unlock()
                 return;
             }
-            
-            for arr in remoteCandidates {
+            let pending = remoteCandidates
+            remoteCandidates.removeAll()
+            candidateLock.unlock()
+
+            guard !pending.isEmpty else {
+                return
+            }
+
+            let lines = remoteDescription.toString(withSid: "0").split(separator: "\r\n").map({ String($0) })
+            let contents = lines.filter({ $0.starts(with: "a=mid:") })
+            let mLines = lines.filter({ $0.starts(with: "m=") })
+
+            for arr in pending {
                 let contentName = arr[0];
                 let sdp = arr[1];
-                guard let lines = self.remoteDescription?.toString(withSid: "0").split(separator: "\r\n").map({ (s) -> String in
-                    return String(s);
-                }) else {
-                    return;
-                }
-                
-                let contents = lines.filter { (line) -> Bool in
-                    return line.starts(with: "a=mid:");
-                };
-                
-                let idx = contents.firstIndex(of: "a=mid:\(contentName)") ?? lines.filter({ (line) -> Bool in
-                    return line.starts(with: "m=")
-                }).firstIndex(where: { (line) -> Bool in
-                    return line.starts(with: "m=\(contentName) ");
-                }) ?? 0;
-                
+                let idx = contents.firstIndex(of: "a=mid:\(contentName)") ?? mLines.firstIndex(where: { $0.starts(with: "m=\(contentName) ") }) ?? 0;
                 print("adding candidate for:", idx, "name:", contentName, "sdp:", sdp)
                 delegate.session(self, didReceive: RTCIceCandidate(sdp: sdp, sdpMLineIndex: Int32(idx), sdpMid: contentName));
             }
-            remoteCandidates.removeAll();
         }
                 
         fileprivate func onError(_ errorCondition: ErrorCondition) {
@@ -219,16 +246,20 @@ extension JingleManager {
         }
         
         func sendLocalCandidate(_ candidate: RTCIceCandidate, peerConnection: RTCPeerConnection) {
-            print("sending candidate for:", candidate.sdpMid as Any, ", index:", candidate.sdpMLineIndex, "full SDP:", (peerConnection.localDescription?.sdp ?? ""));
+            guard state != .terminated, jid.resource != nil else {
+                return;
+            }
+            print("sending candidate for:", candidate.sdpMid as Any, ", index:", candidate.sdpMLineIndex, "sdp:", candidate.sdp);
             
             guard let jingleCandidate = Jingle.Transport.ICEUDPTransport.Candidate(fromSDP: candidate.sdp) else {
+                print("failed to parse local ICE candidate:", candidate.sdp)
                 return;
             }
             guard let mid = candidate.sdpMid else {
                 return;
             }
             
-            guard let desc = peerConnection.localDescription, let (sdp, sid) = SDP.parse(sdpString: desc.sdp, creator: role) else {
+            guard let desc = peerConnection.localDescription, let (sdp, _) = SDP.parse(sdpString: desc.sdp, creator: role) else {
                 return;
             }
             
@@ -240,7 +271,10 @@ extension JingleManager {
                 return;
             }
             
-            DispatchQueue.main.asyncAfter(deadline: DispatchTime.now() + 0.1) {
+            DispatchQueue.main.asyncAfter(deadline: DispatchTime.now() + 0.05) {
+                guard self.state != .terminated, self.jid.resource != nil else {
+                    return;
+                }
                 if (!self.transportInfo(contentName: mid, creator: self.role, transport: Jingle.Transport.ICEUDPTransport(pwd: transport.pwd, ufrag: transport.ufrag, candidates: [jingleCandidate]))) {
                     self.onError(.remote_server_timeout);
                 }
@@ -251,7 +285,7 @@ extension JingleManager {
     
 }
 
-protocol JingleSessionDelegate: class {
+protocol JingleSessionDelegate: AnyObject {
     
     func session(_ session: JingleManager.Session, setRemoteDescription sdp: SDP);
     func sessionTerminated(session: JingleManager.Session);

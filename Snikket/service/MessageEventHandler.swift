@@ -494,6 +494,12 @@ class MessageEventHandler: XmppServiceEventHandler {
                 return .attachment;
             }
         }
+        if let body = message.body?.trimmingCharacters(in: .whitespacesAndNewlines),
+           body.lowercased().hasPrefix("aesgcm://"),
+           !body.contains(where: { $0.isWhitespace }),
+           URL(string: body) != nil {
+            return .attachment;
+        }
         return .message;
     }
 

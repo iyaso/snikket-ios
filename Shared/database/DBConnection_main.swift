@@ -23,9 +23,18 @@ import Foundation
 
 extension DBConnection {
 
+    public static func sharedContainerURL() -> URL {
+        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.snikket.shared") {
+            return groupURL
+        }
+        let fallback = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        try? FileManager.default.createDirectory(at: fallback, withIntermediateDirectories: true)
+        return fallback
+    }
+
     public static func mainDbURL() -> URL {
-        let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.snikket.shared")!;
-        return containerURL.appendingPathComponent("snikket_main.db");
+        return sharedContainerURL().appendingPathComponent("snikket_main.db");
     }
     
     public private(set) static var createIfNotExist: Bool = false;

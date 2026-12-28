@@ -195,6 +195,10 @@ class ChatsListViewController: UITableViewController {
                             cell.lastMessageLabel.attributedText = msg;
                         }
                     }
+                case .call(let summary, _, _):
+                    let font = item.unread > 0 ? messageFontUnread : messageFontRead
+                    let msg = NSAttributedString(string: "📞 " + summary, attributes: [.font: font, .foregroundColor: cell.lastMessageLabel.textColor!.withAlphaComponent(0.8)])
+                    cell.lastMessageLabel.attributedText = msg
                 }
             } else {
                 cell.lastMessageLabel.text = nil;

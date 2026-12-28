@@ -7,6 +7,28 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A90000020000000000000020 /* SnikketUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A90000020000000000000021 /* SnikketUITests.swift */; };
+		A9D059F2BDF3B778EE5C9DB6 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A9E7319462C3FFEB938F0AA7 /* PrivacyInfo.xcprivacy */; };
+		A9DA9E243FCE7BA78165548E /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9ED3612E371669E8C631AB2 /* SettingsViews.swift */; };
+		A90FBC2297B307C440B61EFB /* InviteFriendSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A94106CF8BE4254E6B2DC981 /* InviteFriendSheetView.swift */; };
+		A949F77DE9CE2A2742DFDC80 /* CallOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9620E1817D5254C1ABCB6C6 /* CallOverlayView.swift */; };
+		A93BF139022D5B7DF7D517C5 /* ConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A90FDE8A44E3976D114758A7 /* ConversationView.swift */; };
+		A9A870FF80C17C14717174E0 /* ChatsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9DE6E33F56C5FB64D03EE15 /* ChatsListView.swift */; };
+		A96D9D7650E74EFF86F4E1A0 /* StartChatAndContactsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9EB9C12108D1CA505CDB4DF /* StartChatAndContactsViews.swift */; };
+		A9EC4715F11C8820E76B23E0 /* MediaAndLocationSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9A47CFD16BC860BE6F71288 /* MediaAndLocationSheets.swift */; };
+		A9CD88C0D01F4F815169B69F /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A90F9614DF5CC00209B456DC /* OnboardingFlowView.swift */; };
+		A9C7E06B222698ED165E510D /* PermissionsSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9A24E12D18F6499D59BC3EF /* PermissionsSheetView.swift */; };
+		A97B937D64712E0CDD10E69E /* QRScannerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A93C1C3AA7FD3B2AF4D4C771 /* QRScannerSheetView.swift */; };
+		A90A823950C5DA6362DBCEC0 /* XMPPOnboardingServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D8296C0916162CAC415A64 /* XMPPOnboardingServices.swift */; };
+		A95C1F395DCDB247817BEA82 /* SnikketTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9A417CDBE38E8DD0DCBCEB1 /* SnikketTests.swift */; };
+		A9BCA73CF9DD561C20DE61E1 /* RootContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9137B318E0E20C2FCADCB8B /* RootContentView.swift */; };
+		A93D50EAE5E51A8FBDCDB927 /* SnikketApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9248AEA09AC599630D9AB13 /* SnikketApp.swift */; };
+		A9424E5D14B09A466BF41C7F /* SnikketStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A995C1ED5757B7CB2F445F60 /* SnikketStore.swift */; };
+		A9512C2D51FCC2E4750F82D8 /* AppRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A90D4AF53F7AB7D705FF455E /* AppRouter.swift */; };
+		A9E74C38E6FE89C3CEAC9313 /* SilentOMEMOManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A93E4ECCB071B8A41EC829CF /* SilentOMEMOManager.swift */; };
+		A9E7B5F5ADC952550400B825 /* InviteParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A94405A2F11C9B811366E914 /* InviteParser.swift */; };
+		A9BB536941ECF774F5FB10BC /* AvatarBadgeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D8CE83148E1F7C6838EDAA /* AvatarBadgeView.swift */; };
+		A94DFFFA89B85BA3FA04C1E2 /* SnikketTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A97222710811BB41D2D6DA7B /* SnikketTheme.swift */; };
 		344615CB2B763FA3009737D5 /* FLEX in Frameworks */ = {isa = PBXBuildFile; productRef = 344615CA2B763FA3009737D5 /* FLEX */; };
 		344F77CD2B1E0ED9007E53B8 /* (null) in Frameworks */ = {isa = PBXBuildFile; };
 		344F77CE2B1E0ED9007E53B8 /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = 0F8BEE16761C407DAA65C712 /* Sentry */; };
@@ -66,6 +88,7 @@
 		FE1DCCA21EA52CE200850563 /* DataFormController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE1DCCA11EA52CE200850563 /* DataFormController.swift */; };
 		FE2332DB242B9C2300008ED4 /* ChannelInviteController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2332DA242B9C2300008ED4 /* ChannelInviteController.swift */; };
 		FE2332DD242CB01600008ED4 /* ChatInvitation.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2332DC242CB01600008ED4 /* ChatInvitation.swift */; };
+		FE2332DF242CB01600008ED5 /* ChatCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2332DE242CB01600008ED5 /* ChatCall.swift */; };
 		FE2332DF242CB02700008ED4 /* AppendixProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2332DE242CB02700008ED4 /* AppendixProtocol.swift */; };
 		FE2332E1242CCDB400008ED4 /* InvitationChatTableViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2332E0242CCDB400008ED4 /* InvitationChatTableViewCell.swift */; };
 		FE2332E3242CE8D600008ED4 /* ChannelBlockedUsersController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2332E2242CE8D600008ED4 /* ChannelBlockedUsersController.swift */; };
@@ -246,6 +269,20 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		A90000020000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FE94E5191CCBA74F00FAE755 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FE94E5201CCBA74F00FAE755;
+			remoteInfo = Snikket;
+		};
+		A90000010000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FE94E5191CCBA74F00FAE755 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FE94E5201CCBA74F00FAE755;
+			remoteInfo = Snikket;
+		};
 		FE4DDF5B1F39E0B500A4CE5A /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = FE94E5191CCBA74F00FAE755 /* Project object */;
@@ -311,6 +348,30 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A90000020000000000000002 /* SnikketUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SnikketUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A90000020000000000000021 /* SnikketUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnikketUITests.swift; sourceTree = "<group>"; };
+		A9E7319462C3FFEB938F0AA7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A9ED3612E371669E8C631AB2 /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
+		A94106CF8BE4254E6B2DC981 /* InviteFriendSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteFriendSheetView.swift; sourceTree = "<group>"; };
+		A9620E1817D5254C1ABCB6C6 /* CallOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallOverlayView.swift; sourceTree = "<group>"; };
+		A90FDE8A44E3976D114758A7 /* ConversationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationView.swift; sourceTree = "<group>"; };
+		A9DE6E33F56C5FB64D03EE15 /* ChatsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatsListView.swift; sourceTree = "<group>"; };
+		A9EB9C12108D1CA505CDB4DF /* StartChatAndContactsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartChatAndContactsViews.swift; sourceTree = "<group>"; };
+		A9A47CFD16BC860BE6F71288 /* MediaAndLocationSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaAndLocationSheets.swift; sourceTree = "<group>"; };
+		A90F9614DF5CC00209B456DC /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
+		A9A24E12D18F6499D59BC3EF /* PermissionsSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionsSheetView.swift; sourceTree = "<group>"; };
+		A93C1C3AA7FD3B2AF4D4C771 /* QRScannerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerSheetView.swift; sourceTree = "<group>"; };
+		A9D8296C0916162CAC415A64 /* XMPPOnboardingServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XMPPOnboardingServices.swift; sourceTree = "<group>"; };
+		A9A417CDBE38E8DD0DCBCEB1 /* SnikketTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnikketTests.swift; sourceTree = "<group>"; };
+		A9137B318E0E20C2FCADCB8B /* RootContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootContentView.swift; sourceTree = "<group>"; };
+		A9248AEA09AC599630D9AB13 /* SnikketApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnikketApp.swift; sourceTree = "<group>"; };
+		A995C1ED5757B7CB2F445F60 /* SnikketStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnikketStore.swift; sourceTree = "<group>"; };
+		A90D4AF53F7AB7D705FF455E /* AppRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRouter.swift; sourceTree = "<group>"; };
+		A93E4ECCB071B8A41EC829CF /* SilentOMEMOManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SilentOMEMOManager.swift; sourceTree = "<group>"; };
+		A94405A2F11C9B811366E914 /* InviteParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteParser.swift; sourceTree = "<group>"; };
+		A9D8CE83148E1F7C6838EDAA /* AvatarBadgeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarBadgeView.swift; sourceTree = "<group>"; };
+		A97222710811BB41D2D6DA7B /* SnikketTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnikketTheme.swift; sourceTree = "<group>"; };
+		A90000010000000000000002 /* SnikketTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SnikketTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000010000000000000001 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		A20000030000000000000001 /* AppStoreExportOptions.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = AppStoreExportOptions.plist; sourceTree = "<group>"; };
 		373A801F271063E1000E50FE /* TelephonyProviderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelephonyProviderViewController.swift; sourceTree = "<group>"; };
@@ -444,6 +505,7 @@
 		FE1DCCA11EA52CE200850563 /* DataFormController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DataFormController.swift; sourceTree = "<group>"; };
 		FE2332DA242B9C2300008ED4 /* ChannelInviteController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelInviteController.swift; sourceTree = "<group>"; };
 		FE2332DC242CB01600008ED4 /* ChatInvitation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatInvitation.swift; sourceTree = "<group>"; };
+		FE2332DE242CB01600008ED5 /* ChatCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatCall.swift; sourceTree = "<group>"; };
 		FE2332DE242CB02700008ED4 /* AppendixProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppendixProtocol.swift; sourceTree = "<group>"; };
 		FE2332E0242CCDB400008ED4 /* InvitationChatTableViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvitationChatTableViewCell.swift; sourceTree = "<group>"; };
 		FE2332E2242CE8D600008ED4 /* ChannelBlockedUsersController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelBlockedUsersController.swift; sourceTree = "<group>"; };
@@ -631,6 +693,20 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A90000020000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A90000010000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FE4DDF501F39E0B500A4CE5A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -679,6 +755,112 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		A90000020000000000000006 /* SnikketUITests */ = {
+			isa = PBXGroup;
+			children = (
+				A90000020000000000000021 /* SnikketUITests.swift */,
+			);
+			path = SnikketUITests;
+			sourceTree = "<group>";
+		};
+		A9BC661C0D4B5B299BCD6C34 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				A94106CF8BE4254E6B2DC981 /* InviteFriendSheetView.swift */,
+				A9ED3612E371669E8C631AB2 /* SettingsViews.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		A94A67B129B3EA5A2B8E9146 /* Calls */ = {
+			isa = PBXGroup;
+			children = (
+				A9620E1817D5254C1ABCB6C6 /* CallOverlayView.swift */,
+			);
+			path = Calls;
+			sourceTree = "<group>";
+		};
+		A91442284B9878433C0825FC /* Chats */ = {
+			isa = PBXGroup;
+			children = (
+				A9A47CFD16BC860BE6F71288 /* MediaAndLocationSheets.swift */,
+				A9EB9C12108D1CA505CDB4DF /* StartChatAndContactsViews.swift */,
+				A9DE6E33F56C5FB64D03EE15 /* ChatsListView.swift */,
+				A90FDE8A44E3976D114758A7 /* ConversationView.swift */,
+			);
+			path = Chats;
+			sourceTree = "<group>";
+		};
+		A9BB60A940C05AE7683FD37C /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				A9D8296C0916162CAC415A64 /* XMPPOnboardingServices.swift */,
+				A93C1C3AA7FD3B2AF4D4C771 /* QRScannerSheetView.swift */,
+				A9A24E12D18F6499D59BC3EF /* PermissionsSheetView.swift */,
+				A90F9614DF5CC00209B456DC /* OnboardingFlowView.swift */,
+			);
+			path = Onboarding;
+			sourceTree = "<group>";
+		};
+		A90BDCC01D9360A496D6333F /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A9248AEA09AC599630D9AB13 /* SnikketApp.swift */,
+				A9137B318E0E20C2FCADCB8B /* RootContentView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		A94B7BC45DB806012EAA78CB /* Router */ = {
+			isa = PBXGroup;
+			children = (
+				A90D4AF53F7AB7D705FF455E /* AppRouter.swift */,
+			);
+			path = Router;
+			sourceTree = "<group>";
+		};
+		A9BC8770C20DD483CF84A782 /* Store */ = {
+			isa = PBXGroup;
+			children = (
+				A94405A2F11C9B811366E914 /* InviteParser.swift */,
+				A93E4ECCB071B8A41EC829CF /* SilentOMEMOManager.swift */,
+				A995C1ED5757B7CB2F445F60 /* SnikketStore.swift */,
+			);
+			path = Store;
+			sourceTree = "<group>";
+		};
+		A90EAF86349A9541E8D43203 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				A97222710811BB41D2D6DA7B /* SnikketTheme.swift */,
+				A9D8CE83148E1F7C6838EDAA /* AvatarBadgeView.swift */,
+			);
+			path = Design;
+			sourceTree = "<group>";
+		};
+		A92B7B8682837AF7902718B4 /* Modern */ = {
+			isa = PBXGroup;
+			children = (
+				A90EAF86349A9541E8D43203 /* Design */,
+				A9BC8770C20DD483CF84A782 /* Store */,
+				A94B7BC45DB806012EAA78CB /* Router */,
+				A90BDCC01D9360A496D6333F /* App */,
+				A9BB60A940C05AE7683FD37C /* Onboarding */,
+				A91442284B9878433C0825FC /* Chats */,
+				A94A67B129B3EA5A2B8E9146 /* Calls */,
+				A9BC661C0D4B5B299BCD6C34 /* Settings */,
+			);
+			path = Modern;
+			sourceTree = "<group>";
+		};
+		A90000010000000000000006 /* SnikketTests */ = {
+			isa = PBXGroup;
+			children = (
+				A9A417CDBE38E8DD0DCBCEB1 /* SnikketTests.swift */,
+			);
+			path = SnikketTests;
+			sourceTree = "<group>";
+		};
 		FE01ADA11E214CEA00FA7E65 /* xmpp */ = {
 			isa = PBXGroup;
 			children = (
@@ -751,6 +933,7 @@
 				FE9EA16A23BF9DB2008C401A /* ChatAttachementsCellView.swift */,
 				FEE49DCD2424C1F800900BBB /* ConversationLogController.swift */,
 				FE2332DC242CB01600008ED4 /* ChatInvitation.swift */,
+				FE2332DE242CB01600008ED5 /* ChatCall.swift */,
 				FE2332DE242CB02700008ED4 /* AppendixProtocol.swift */,
 				FE2332E0242CCDB400008ED4 /* InvitationChatTableViewCell.swift */,
 				E9B25E2E26D0126800A54107 /* ChatViewInputBar.swift */,
@@ -969,6 +1152,8 @@
 				FE5079EF1CD3CA91001A015C /* Security.framework */,
 				FE94E5231CCBA74F00FAE755 /* Snikket */,
 				FE4DDF541F39E0B500A4CE5A /* Snikket - Share */,
+				A90000010000000000000006 /* SnikketTests */,
+				A90000020000000000000006 /* SnikketUITests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -988,6 +1173,8 @@
 				FE4DDF531F39E0B500A4CE5A /* Snikket - Share.appex */,
 				FE759FA12370ACA4001E78D9 /* NotificationService.appex */,
 				FE759FC52370B2A4001E78D9 /* Shared.framework */,
+				A90000010000000000000002 /* SnikketTests.xctest */,
+				A90000020000000000000002 /* SnikketUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -1027,6 +1214,8 @@
 				3759636126F72F1900831F4C /* Welcome.storyboard */,
 				3759A58E26F8C7CC002987B2 /* Localizable.strings */,
 				3795F92326FB69370067361A /* BartyCrouch.swift */,
+				A92B7B8682837AF7902718B4 /* Modern */,
+				A9E7319462C3FFEB938F0AA7 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Snikket;
 			sourceTree = "<group>";
@@ -1224,6 +1413,42 @@
 			productReference = FE94E5211CCBA74F00FAE755 /* Snikket.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A90000010000000000000001 /* SnikketTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A90000010000000000000007 /* Build configuration list for PBXNativeTarget "SnikketTests" */;
+			buildPhases = (
+				A90000010000000000000003 /* Sources */,
+				A90000010000000000000004 /* Frameworks */,
+				A90000010000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A90000010000000000000011 /* PBXTargetDependency */,
+			);
+			name = SnikketTests;
+			productName = SnikketTests;
+			productReference = A90000010000000000000002 /* SnikketTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		A90000020000000000000001 /* SnikketUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A90000020000000000000007 /* Build configuration list for PBXNativeTarget "SnikketUITests" */;
+			buildPhases = (
+				A90000020000000000000003 /* Sources */,
+				A90000020000000000000004 /* Frameworks */,
+				A90000020000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A90000020000000000000011 /* PBXTargetDependency */,
+			);
+			name = SnikketUITests;
+			productName = SnikketUITests;
+			productReference = A90000020000000000000002 /* SnikketUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -1256,9 +1481,20 @@
 						LastSwiftMigration = 1120;
 						ProvisioningStyle = Automatic;
 					};
+					A90000020000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+						TestTargetID = FE94E5201CCBA74F00FAE755;
+					};
+					A90000010000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+						TestTargetID = FE94E5201CCBA74F00FAE755;
+					};
 					FE94E5201CCBA74F00FAE755 = {
 						CreatedOnToolsVersion = 7.3;
 						LastSwiftMigration = 1020;
+						ProvisioningStyle = Automatic;
 						SystemCapabilities = {
 							com.apple.ApplicationGroups.iOS = {
 								enabled = 1;
@@ -1302,6 +1538,8 @@
 			projectRoot = "";
 			targets = (
 				FE94E5201CCBA74F00FAE755 /* Snikket */,
+				A90000010000000000000001 /* SnikketTests */,
+				A90000020000000000000001 /* SnikketUITests */,
 				FE4DDF521F39E0B500A4CE5A /* Snikket - Share */,
 				FE759FA02370ACA4001E78D9 /* NotificationService */,
 				FE759FC42370B2A4001E78D9 /* Shared */,
@@ -1310,6 +1548,20 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		A90000020000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A90000010000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FE4DDF511F39E0B500A4CE5A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1365,6 +1617,7 @@
 				3759638626F7317D00831F4C /* Account.storyboard in Resources */,
 				3759638D26F7320F00831F4C /* MIX.storyboard in Resources */,
 				FE2809812167CE18002F5BD0 /* server_features_list.xml in Resources */,
+				A9D059F2BDF3B778EE5C9DB6 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1436,6 +1689,22 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A90000020000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A90000020000000000000020 /* SnikketUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A90000010000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A95C1F395DCDB247817BEA82 /* SnikketTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		FE4DDF4F1F39E0B500A4CE5A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1627,6 +1896,7 @@
 				FE00157D2017617B00490340 /* StreamFeaturesCache.swift in Sources */,
 				E9B25E2F26D0126800A54107 /* ChatViewInputBar.swift in Sources */,
 				FE2332DD242CB01600008ED4 /* ChatInvitation.swift in Sources */,
+				FE2332DF242CB01600008ED5 /* ChatCall.swift in Sources */,
 				E9AA503126E12F5E0005F497 /* SendLocationViewController.swift in Sources */,
 				FE3E388E242A251E00D3A8E8 /* ChannelEditInfoController.swift in Sources */,
 				FEC514261CEB74F8003AF765 /* BaseChatViewController.swift in Sources */,
@@ -1645,12 +1915,41 @@
 				FE507A261CDB7B3B001A015C /* AvatarManager.swift in Sources */,
 				FEA308D01F27A063002EF4C0 /* NavigationControllerWrappingSegue.swift in Sources */,
 				FEA7BF5B21E50C5800D9E36C /* JingleManager.swift in Sources */,
+				A94DFFFA89B85BA3FA04C1E2 /* SnikketTheme.swift in Sources */,
+				A9BB536941ECF774F5FB10BC /* AvatarBadgeView.swift in Sources */,
+				A9E7B5F5ADC952550400B825 /* InviteParser.swift in Sources */,
+				A9E74C38E6FE89C3CEAC9313 /* SilentOMEMOManager.swift in Sources */,
+				A9512C2D51FCC2E4750F82D8 /* AppRouter.swift in Sources */,
+				A9424E5D14B09A466BF41C7F /* SnikketStore.swift in Sources */,
+				A93D50EAE5E51A8FBDCDB927 /* SnikketApp.swift in Sources */,
+				A9BCA73CF9DD561C20DE61E1 /* RootContentView.swift in Sources */,
+				A90A823950C5DA6362DBCEC0 /* XMPPOnboardingServices.swift in Sources */,
+				A97B937D64712E0CDD10E69E /* QRScannerSheetView.swift in Sources */,
+				A9C7E06B222698ED165E510D /* PermissionsSheetView.swift in Sources */,
+				A9CD88C0D01F4F815169B69F /* OnboardingFlowView.swift in Sources */,
+				A9EC4715F11C8820E76B23E0 /* MediaAndLocationSheets.swift in Sources */,
+				A96D9D7650E74EFF86F4E1A0 /* StartChatAndContactsViews.swift in Sources */,
+				A9A870FF80C17C14717174E0 /* ChatsListView.swift in Sources */,
+				A93BF139022D5B7DF7D517C5 /* ConversationView.swift in Sources */,
+				A949F77DE9CE2A2742DFDC80 /* CallOverlayView.swift in Sources */,
+				A90FBC2297B307C440B61EFB /* InviteFriendSheetView.swift in Sources */,
+				A9DA9E243FCE7BA78165548E /* SettingsViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		A90000020000000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FE94E5201CCBA74F00FAE755 /* Snikket */;
+			targetProxy = A90000020000000000000010 /* PBXContainerItemProxy */;
+		};
+		A90000010000000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FE94E5201CCBA74F00FAE755 /* Snikket */;
+			targetProxy = A90000010000000000000010 /* PBXContainerItemProxy */;
+		};
 		FE4DDF5C1F39E0B500A4CE5A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = FE4DDF521F39E0B500A4CE5A /* Snikket - Share */;
@@ -1864,23 +2163,24 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
 				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CODE_SIGN_ENTITLEMENTS = "Snikket - Share/Snikket - Share.entitlements";
-				CODE_SIGN_IDENTITY = "iPhone Developer";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
-				DEVELOPMENT_TEAM = 2YH6MCD3C8;
+				CODE_SIGN_ENTITLEMENTS = "Snikket - Share/Snikket - Share-Debug.entitlements";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = UPMZY82M2M;
 				ENABLE_BITCODE = NO;
 				HEADER_SEARCH_PATHS = (
 					"$(SDK_DIR)/usr/include",
 					"$(SDK_DIR)/usr/include/libxml2",
 				);
 				INFOPLIST_FILE = "$(SRCROOT)/Snikket - Share/Info.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = org.snikket.ios.Share2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.iyaso.snikket.dev.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -1905,7 +2205,7 @@
 					"$(SDK_DIR)/usr/include/libxml2",
 				);
 				INFOPLIST_FILE = "$(SRCROOT)/Snikket - Share/Info.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1927,11 +2227,11 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CODE_SIGN_ENTITLEMENTS = NotificationService/NotificationService.entitlements;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
+				CODE_SIGN_ENTITLEMENTS = NotificationService/NotificationService-Debug.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = 2YH6MCD3C8;
+				DEVELOPMENT_TEAM = UPMZY82M2M;
 				ENABLE_BITCODE = NO;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				HEADER_SEARCH_PATHS = (
@@ -1939,7 +2239,7 @@
 					"$(SDK_DIR)/usr/include/libxml2/**",
 				);
 				INFOPLIST_FILE = NotificationService/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1947,7 +2247,7 @@
 				);
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = org.snikket.ios.NotificationService2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.iyaso.snikket.dev.NotificationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -1977,7 +2277,7 @@
 					"$(SDK_DIR)/usr/include/libxml2/**",
 				);
 				INFOPLIST_FILE = NotificationService/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2004,10 +2304,10 @@
 				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CODE_SIGN_IDENTITY = "Apple Development";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				DEFINES_MODULE = YES;
-				DEVELOPMENT_TEAM = 2YH6MCD3C8;
+				DEVELOPMENT_TEAM = UPMZY82M2M;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
@@ -2019,7 +2319,7 @@
 				);
 				INFOPLIST_FILE = Shared/Info.plist;
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2027,7 +2327,7 @@
 				);
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = org.snikket.ios.Shared;
+				PRODUCT_BUNDLE_IDENTIFIER = com.iyaso.snikket.dev.Shared;
 				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
 				SKIP_INSTALL = YES;
 				SUPPORTS_MACCATALYST = NO;
@@ -2067,7 +2367,7 @@
 				);
 				INFOPLIST_FILE = Shared/Info.plist;
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2116,8 +2416,8 @@
 				CLANG_WARN_SUSPICIOUS_MOVE = YES;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_BITCODE = NO;
@@ -2142,7 +2442,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -2201,7 +2501,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				ONLY_ACTIVE_ARCH = NO;
 				SDKROOT = iphoneos;
@@ -2220,12 +2520,13 @@
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Snikket/Snikket.entitlements;
-				CODE_SIGN_IDENTITY = "iPhone Developer";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
+				CODE_SIGN_ENTITLEMENTS = Snikket/Snikket-Debug.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 				DEAD_CODE_STRIPPING = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 2YH6MCD3C8;
+				DEVELOPMENT_TEAM = UPMZY82M2M;
 				DEV_BUILD = 1;
 				ENABLE_BITCODE = NO;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -2239,12 +2540,12 @@
 					"$(SDK_DIR)/usr/include/libxml2/**",
 				);
 				INFOPLIST_FILE = "$(SRCROOT)/Snikket/Info.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = org.snikket.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = com.iyaso.snikket.dev;
 				PRODUCT_NAME = Snikket;
 				PROVISIONING_PROFILE = "";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -2281,7 +2582,7 @@
 					"$(SDK_DIR)/usr/include/libxml2/**",
 				);
 				INFOPLIST_FILE = "$(SRCROOT)/Snikket/Info.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2295,6 +2596,82 @@
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Modules/";
 				SWIFT_OBJC_BRIDGING_HEADER = "Snikket/SiskinIM-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A90000010000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = UPMZY82M2M;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.iyaso.snikket.dev.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Snikket.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Snikket";
+			};
+			name = Debug;
+		};
+		A90000010000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 2YH6MCD3C8;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.snikket.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Snikket.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Snikket";
+			};
+			name = Release;
+		};
+		A90000020000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = UPMZY82M2M;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.iyaso.snikket.dev.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Snikket;
+			};
+			name = Debug;
+		};
+		A90000020000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 2YH6MCD3C8;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.snikket.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Snikket;
 			};
 			name = Release;
 		};
@@ -2342,6 +2719,24 @@
 			buildConfigurations = (
 				FE94E54C1CCBA74F00FAE755 /* Debug */,
 				FE94E54D1CCBA74F00FAE755 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A90000010000000000000007 /* Build configuration list for PBXNativeTarget "SnikketTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000010000000000000008 /* Debug */,
+				A90000010000000000000009 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A90000020000000000000007 /* Build configuration list for PBXNativeTarget "SnikketUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000020000000000000008 /* Debug */,
+				A90000020000000000000009 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
