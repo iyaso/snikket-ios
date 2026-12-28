@@ -439,6 +439,8 @@ public class VideoCallController: UIViewController, CallManagerDelegate {
         switch call?.state ?? .new {
         case .new:
             self.titleLabel?.text = NSLocalizedString("New call...",comment: "")
+        case .calling:
+            self.titleLabel?.text = NSLocalizedString("Calling...",comment: "")
         case .ringing:
             self.titleLabel?.text = NSLocalizedString("Ringing...",comment: "")
         case .connecting:
@@ -461,7 +463,7 @@ public class VideoCallController: UIViewController, CallManagerDelegate {
         os_log("using ICE servers: %s", log: .jingle, type: .debug, iceServers.map({ $0.urlStrings.description }).description);
 
         let configuration = RTCConfiguration();
-        configuration.tcpCandidatePolicy = .disabled;
+        configuration.tcpCandidatePolicy = .enabled;
         configuration.sdpSemantics = .unifiedPlan;
         configuration.iceServers = iceServers;
         configuration.bundlePolicy = .maxCompat;

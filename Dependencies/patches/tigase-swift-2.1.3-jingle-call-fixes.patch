@@ -1,0 +1,308 @@
+diff --git a/Sources/TigaseSwift/modules/MessageDeliveryReceiptsModule.swift b/Sources/TigaseSwift/modules/MessageDeliveryReceiptsModule.swift
+index ce1f65c..e9d3422 100644
+--- a/Sources/TigaseSwift/modules/MessageDeliveryReceiptsModule.swift
++++ b/Sources/TigaseSwift/modules/MessageDeliveryReceiptsModule.swift
+@@ -56,6 +56,11 @@ open class MessageDeliveryReceiptsModule: XmppModule, ContextAware {
+             guard let id = message.id, message.from != nil, message.type != .groupchat else {
+                 return;
+             }
++            if case .propose(_, _) = message.jingleMessageInitiationAction,
++               let delayStamp = message.delay?.stamp,
++               Date().timeIntervalSince(delayStamp) > 45.0 {
++                return;
++            }
+             // need to send response/ack
+             let response = Message();
+             response.type = message.type;
+diff --git a/Sources/TigaseSwift/modules/jingle/Jingle.swift b/Sources/TigaseSwift/modules/jingle/Jingle.swift
+index a617550..f060708 100644
+--- a/Sources/TigaseSwift/modules/jingle/Jingle.swift
++++ b/Sources/TigaseSwift/modules/jingle/Jingle.swift
+@@ -206,7 +206,7 @@ extension Jingle {
+             
+             public class Candidate {
+                 public let component: UInt8;
+-                public let foundation: UInt;
++                public let foundation: String;
+                 public let generation: UInt8;
+                 public let id: String;
+                 public let ip: String;
+@@ -224,15 +224,17 @@ extension Jingle {
+                     // workaround for Movim!
+                     let id = el.getAttribute("id") ?? UUID().uuidString;
+                     
+-                    guard el.name == "candidate", let foundation = UInt(el.getAttribute("foundation") ?? ""), let component = UInt8(el.getAttribute("component") ?? ""), let ip = el.getAttribute("ip"), let port = UInt16(el.getAttribute("port") ?? ""), let priority = UInt(el.getAttribute("priority") ?? "0"), let proto = ProtocolType(rawValue: el.getAttribute("protocol") ?? "") else {
++                    guard el.name == "candidate", let foundation = el.getAttribute("foundation"), !foundation.isEmpty, let component = UInt8(el.getAttribute("component") ?? ""), let ip = el.getAttribute("ip"), let port = UInt16(el.getAttribute("port") ?? ""), let priority = UInt(el.getAttribute("priority") ?? "0"), let proto = ProtocolType(rawValue: (el.getAttribute("protocol") ?? "").lowercased()) else {
+                         return nil;
+                     }
+                     
+-                    let type = CandidateType(rawValue: el.getAttribute("type") ?? "");
+-                    self.init(component: component, foundation: foundation, generation: generation, id: id, ip: ip, network: 0, port: port, priority: priority, protocolType: proto, type: type, tcpType: el.getAttribute("tcptype"));
++                    let relAddr = el.getAttribute("rel-addr");
++                    let relPort = el.getAttribute("rel-port").flatMap({ UInt16($0) });
++                    let type = CandidateType(rawValue: (el.getAttribute("type") ?? "").lowercased());
++                    self.init(component: component, foundation: foundation, generation: generation, id: id, ip: ip, network: 0, port: port, priority: priority, protocolType: proto, relAddr: relAddr, relPort: relPort, type: type, tcpType: el.getAttribute("tcptype"));
+                 }
+                 
+-                public init(component: UInt8, foundation: UInt, generation: UInt8, id: String, ip: String, network: UInt8 = 0, port: UInt16, priority: UInt, protocolType: ProtocolType, relAddr: String? = nil, relPort: UInt16? = nil, type: CandidateType?, tcpType: String?) {
++                public init(component: UInt8, foundation: String, generation: UInt8, id: String, ip: String, network: UInt8 = 0, port: UInt16, priority: UInt, protocolType: ProtocolType, relAddr: String? = nil, relPort: UInt16? = nil, type: CandidateType?, tcpType: String?) {
+                     self.component = component;
+                     self.foundation = foundation;
+                     self.generation = generation;
+@@ -252,7 +254,7 @@ extension Jingle {
+                     let el = Element(name: "candidate");
+                     
+                     el.setAttribute("component", value: String(component));
+-                    el.setAttribute("foundation", value: String(foundation));
++                    el.setAttribute("foundation", value: foundation);
+                     el.setAttribute("generation", value: String(generation));
+                     el.setAttribute("id", value: id);
+                     el.setAttribute("ip", value: ip);
+diff --git a/Sources/TigaseSwift/modules/jingle/JingleModule.swift b/Sources/TigaseSwift/modules/jingle/JingleModule.swift
+index 87b5309..f747d75 100644
+--- a/Sources/TigaseSwift/modules/jingle/JingleModule.swift
++++ b/Sources/TigaseSwift/modules/jingle/JingleModule.swift
+@@ -188,10 +188,10 @@ open class JingleModule: XmppModule, ContextAware {
+             return;
+         }
+         switch action {
+-        case .propose(_, let descriptions):
++        case .propose(let sid, let descriptions):
+             let xmlnss = descriptions.map({ $0.xmlns });
+             guard supportedDescriptions.first(where: { (type, features) -> Bool in features.contains(where: { xmlnss.contains($0)})}) != nil else {
+-                self.sendMessageInitiation(action: .reject(id: id), to: from);
++                self.sendMessageInitiation(action: .reject(id: sid, reason: .unsupportedApplications), to: from);
+                 return;
+             }
+         case .accept(_):
+@@ -201,16 +201,16 @@ open class JingleModule: XmppModule, ContextAware {
+         default:
+             break;
+         }
+-        context.eventBus.fire(JingleMessageInitiationEvent(sessionObject: context.sessionObject, jid: from, action: action));
++        context.eventBus.fire(JingleMessageInitiationEvent(sessionObject: context.sessionObject, jid: from, action: action, delay: message.delay?.stamp, messageId: message.id));
+     }
+     
+     public func sendMessageInitiation(action: Jingle.MessageInitiationAction, to jid: JID) {
+         switch action {
+         case .proceed(let id):
+             sendMessageInitiation(action: .accept(id: id), to: JID(context.sessionObject.userBareJid!));
+-        case .reject(let id):
++        case .reject(let id, let reason):
+             if jid.bareJid != context.sessionObject.userBareJid! {
+-                sendMessageInitiation(action: .reject(id: id), to: JID(context.sessionObject.userBareJid!));
++                sendMessageInitiation(action: .reject(id: id, reason: reason), to: JID(context.sessionObject.userBareJid!));
+             }
+         default:
+             break;
+@@ -219,6 +219,7 @@ open class JingleModule: XmppModule, ContextAware {
+         response.type = .chat;
+         response.to = jid;
+         response.jingleMessageInitiationAction = action;
++        response.hints = [.store];
+         context.writer?.write(response);
+     }
+     
+@@ -384,17 +385,23 @@ open class JingleModule: XmppModule, ContextAware {
+         public let sessionObject: SessionObject!;
+         public let jid: JID!;
+         public let action: Jingle.MessageInitiationAction!;
++        public let delay: Date?;
++        public let messageId: String?;
+                 
+         init() {
+             self.sessionObject = nil;
+             self.jid = nil;
+             self.action = nil;
++            self.delay = nil;
++            self.messageId = nil;
+         }
+                 
+-        public init(sessionObject: SessionObject, jid: JID, action: Jingle.MessageInitiationAction) {
++        public init(sessionObject: SessionObject, jid: JID, action: Jingle.MessageInitiationAction, delay: Date? = nil, messageId: String? = nil) {
+             self.sessionObject = sessionObject;
+             self.jid = jid;
+             self.action = action;
++            self.delay = delay;
++            self.messageId = messageId;
+         }
+     }
+     
+diff --git a/Sources/TigaseSwift/modules/jingle/Message_JingleInitiation.swift b/Sources/TigaseSwift/modules/jingle/Message_JingleInitiation.swift
+index a336e70..c00e990 100644
+--- a/Sources/TigaseSwift/modules/jingle/Message_JingleInitiation.swift
++++ b/Sources/TigaseSwift/modules/jingle/Message_JingleInitiation.swift
+@@ -16,7 +16,7 @@
+ //
+ // You should have received a copy of the GNU Affero General Public License
+ // along with this program. Look for COPYING file in the top folder.
+-// If not, see http://www.gnu.org/licenses/.
++// If not, see https://www.gnu.org/licenses/.
+ //
+ 
+ import Foundation
+@@ -38,6 +38,24 @@ extension Message {
+                 switch value {
+                 case .propose(_, let descriptions):
+                     actionEl.addChildren(descriptions.map({ $0.element() }));
++                case .retract(_, let reason):
++                    if let reason = reason {
++                        let reasonEl = reason.toReasonElement();
++                        reasonEl.xmlns = JingleModule.XMLNS;
++                        actionEl.addChild(reasonEl);
++                    }
++                case .reject(_, let reason):
++                    if let reason = reason {
++                        let reasonEl = reason.toReasonElement();
++                        reasonEl.xmlns = JingleModule.XMLNS;
++                        actionEl.addChild(reasonEl);
++                    }
++                case .finish(_, let reason):
++                    if let reason = reason {
++                        let reasonEl = reason.toReasonElement();
++                        reasonEl.xmlns = JingleModule.XMLNS;
++                        actionEl.addChild(reasonEl);
++                    }
+                 default:
+                     break;
+                 }
+@@ -51,11 +69,24 @@ extension Message {
+ extension Jingle {
+ public enum MessageInitiationAction {
+     case propose(id: String, descriptions: [Description])
+-    case retract(id: String)
+-    
++    case retract(id: String, reason: JingleSessionTerminateReason? = nil)
++    case ringing(id: String)
+     case accept(id: String)
+     case proceed(id: String)
+-    case reject(id: String)
++    case reject(id: String, reason: JingleSessionTerminateReason? = nil)
++    case finish(id: String, reason: JingleSessionTerminateReason? = nil)
++
++    private static func parseReason(from actionEl: Element) -> JingleSessionTerminateReason? {
++        guard let reasonEl = actionEl.findChild(name: "reason", xmlns: JingleModule.XMLNS) ?? actionEl.findChild(name: "reason") else {
++            return nil;
++        }
++        for child in reasonEl.getChildren() {
++            if let reason = JingleSessionTerminateReason(rawValue: child.name) {
++                return reason;
++            }
++        }
++        return nil;
++    }
+     
+     public static func from(element actionEl: Element) -> MessageInitiationAction? {
+         guard let id = actionEl.getAttribute("id") else {
+@@ -66,6 +97,8 @@ public enum MessageInitiationAction {
+             return .accept(id: id);
+         case "proceed":
+             return .proceed(id: id);
++        case "ringing":
++            return .ringing(id: id);
+         case "propose":
+             let descriptions = actionEl.mapChildren(transform: { Description(element: $0) });
+             guard !descriptions.isEmpty else {
+@@ -73,9 +106,11 @@ public enum MessageInitiationAction {
+             }
+             return .propose(id: id, descriptions: descriptions);
+         case "retract":
+-            return .retract(id: id);
++            return .retract(id: id, reason: parseReason(from: actionEl));
+         case "reject":
+-            return .reject(id: id);
++            return .reject(id: id, reason: parseReason(from: actionEl));
++        case "finish":
++            return .finish(id: id, reason: parseReason(from: actionEl));
+         default:
+             return nil;
+         }
+@@ -88,12 +123,16 @@ public enum MessageInitiationAction {
+                 return "accept";
+             case .proceed(_):
+                 return "proceed";
++            case .ringing(_):
++                return "ringing";
+             case .propose(_, _):
+                 return "propose";
+-            case .retract(_):
++            case .retract(_, _):
+                 return "retract";
+-            case .reject(_):
++            case .reject(_, _):
+                 return "reject";
++            case .finish(_, _):
++                return "finish";
+             }
+         }
+     }
+@@ -104,11 +143,15 @@ public enum MessageInitiationAction {
+             return id;
+         case .proceed(let id):
+             return id;
++        case .ringing(let id):
++            return id;
+         case .propose(let id, _):
+             return id;
+-        case .retract(let id):
++        case .retract(let id, _):
++            return id;
++        case .reject(let id, _):
+             return id;
+-        case .reject(let id):
++        case .finish(let id, _):
+             return id;
+         }
+     }
+diff --git a/Sources/TigaseSwift/modules/jingle/SDP.swift b/Sources/TigaseSwift/modules/jingle/SDP.swift
+index 6497980..e299381 100644
+--- a/Sources/TigaseSwift/modules/jingle/SDP.swift
++++ b/Sources/TigaseSwift/modules/jingle/SDP.swift
+@@ -191,7 +191,9 @@ extension Jingle.Content {
+             var line = "m=";
+             // add support for descType == "datachannel"
+             line.append("\(desc.media) 1 ");
+-            if (!desc.encryption.isEmpty || transport?.fingerprint != nil) {
++            if transport?.fingerprint != nil {
++                line.append("UDP/TLS/RTP/SAVPF");
++            } else if !desc.encryption.isEmpty {
+                 line.append("RTP/SAVPF");
+             } else {
+                 line.append("RTP/AVPF");
+@@ -294,11 +296,20 @@ extension Jingle.Content {
+ extension Jingle.Transport.ICEUDPTransport.Candidate {
+     
+     public convenience init?(fromSDP l: String) {
+-        let parts = l.dropFirst("a=candidate:".count).components(separatedBy: " ");
+-        guard parts.count >= 10 else {
++        let stripped: Substring;
++        if l.hasPrefix("a=candidate:") {
++            stripped = l.dropFirst("a=candidate:".count);
++        } else if l.hasPrefix("candidate:") {
++            stripped = l.dropFirst("candidate:".count);
++        } else {
+             return nil;
+         }
+-        guard let foundation = UInt(parts[0]), let component = UInt8(parts[1]), let protoType = Jingle.Transport.ICEUDPTransport.Candidate.ProtocolType(rawValue: parts[2].lowercased()), let priority = UInt(parts[3]), let port = UInt16(parts[5]), let type = Jingle.Transport.ICEUDPTransport.Candidate.CandidateType(rawValue: parts[7]) else {
++        let parts = stripped.components(separatedBy: " ");
++        guard parts.count >= 8 else {
++            return nil;
++        }
++        let foundation = parts[0];
++        guard !foundation.isEmpty, let component = UInt8(parts[1]), let protoType = Jingle.Transport.ICEUDPTransport.Candidate.ProtocolType(rawValue: parts[2].lowercased()), let priority = UInt(parts[3]), let port = UInt16(parts[5]), let type = Jingle.Transport.ICEUDPTransport.Candidate.CandidateType(rawValue: parts[7].lowercased()) else {
+             return nil
+         }
+         let ip = parts[4];
+@@ -330,11 +341,7 @@ extension Jingle.Transport.ICEUDPTransport.Candidate {
+             i = i + 2;
+         }
+         
+-        guard generation != nil else {
+-            return nil;
+-        }
+-        
+-        self.init(component: component, foundation: foundation, generation: generation!, id: UUID().uuidString, ip: ip, network: 0, port: port, priority: priority, protocolType: protoType, relAddr: relAddr, relPort: relPort == nil ? nil : UInt16(relPort!), type: type, tcpType: tcptype);
++        self.init(component: component, foundation: foundation, generation: generation ?? 0, id: UUID().uuidString, ip: ip, network: 0, port: port, priority: priority, protocolType: protoType, relAddr: relAddr, relPort: relPort == nil ? nil : UInt16(relPort!), type: type, tcpType: tcptype);
+     }
+ 
+     public func toSDP() -> String {

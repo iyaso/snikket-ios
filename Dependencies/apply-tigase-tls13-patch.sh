@@ -1,12 +1,11 @@
 #!/bin/sh
 
-# Apply the patch only to the expected TigaseSwift revision. The script is
-# safe to run more than once and stops if the revision or source does not match.
+# Apply pinned TigaseSwift 2.1.3 patches idempotently. Stops if the checkout
+# revision or source does not match.
 
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-PATCH_FILE="$SCRIPT_DIR/patches/tigase-swift-2.1.3-starttls-tls13.patch"
 EXPECTED_REVISION=d3953dcea80010ad433fa96d7ca6b989bf58850c
 
 if [ "$#" -gt 1 ]; then
@@ -39,22 +38,39 @@ fi
 
 ACTUAL_REVISION=$(git -C "$CHECKOUT" rev-parse HEAD)
 if [ "$ACTUAL_REVISION" != "$EXPECTED_REVISION" ]; then
-    echo "error: patch targets TigaseSwift $EXPECTED_REVISION, checkout is $ACTUAL_REVISION" >&2
+    echo "error: patches target TigaseSwift $EXPECTED_REVISION, checkout is $ACTUAL_REVISION" >&2
     exit 1
 fi
 
-if git -C "$CHECKOUT" apply --reverse --check "$PATCH_FILE" >/dev/null 2>&1; then
-    echo "TigaseSwift TLS 1.3 patch already applied"
-    exit 0
-fi
+apply_patch() {
+    PATCH_NAME=$1
+    PATCH_FILE="$SCRIPT_DIR/patches/$PATCH_NAME"
+    shift
 
-if ! git -C "$CHECKOUT" apply --check "$PATCH_FILE"; then
-    echo "error: TigaseSwift TLS 1.3 patch does not apply cleanly" >&2
-    exit 1
-fi
+    if git -C "$CHECKOUT" apply --reverse --check "$PATCH_FILE" >/dev/null 2>&1; then
+        echo "TigaseSwift patch already applied: $PATCH_NAME"
+        return 0
+    fi
 
-chmod u+w \
-    "$CHECKOUT/Sources/TigaseSwift/SocketConnector.swift" \
-    "$CHECKOUT/Sources/TigaseSwift/util/SslCertificateValidator.swift"
-git -C "$CHECKOUT" apply "$PATCH_FILE"
-echo "Applied TigaseSwift TLS 1.3 patch"
+    if ! git -C "$CHECKOUT" apply --check "$PATCH_FILE"; then
+        echo "error: TigaseSwift patch does not apply cleanly: $PATCH_NAME" >&2
+        exit 1
+    fi
+
+    for rel_path in "$@"; do
+        chmod u+w "$CHECKOUT/$rel_path"
+    done
+    git -C "$CHECKOUT" apply "$PATCH_FILE"
+    echo "Applied TigaseSwift patch: $PATCH_NAME"
+}
+
+apply_patch "tigase-swift-2.1.3-starttls-tls13.patch" \
+    "Sources/TigaseSwift/SocketConnector.swift" \
+    "Sources/TigaseSwift/util/SslCertificateValidator.swift"
+
+apply_patch "tigase-swift-2.1.3-jingle-call-fixes.patch" \
+    "Sources/TigaseSwift/modules/jingle/Message_JingleInitiation.swift" \
+    "Sources/TigaseSwift/modules/jingle/JingleModule.swift" \
+    "Sources/TigaseSwift/modules/MessageDeliveryReceiptsModule.swift" \
+    "Sources/TigaseSwift/modules/jingle/Jingle.swift" \
+    "Sources/TigaseSwift/modules/jingle/SDP.swift"

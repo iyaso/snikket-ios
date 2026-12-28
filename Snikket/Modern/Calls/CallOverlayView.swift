@@ -127,8 +127,13 @@ final class CallOverlayModel: CallManagerDelegate {
 
     func toggleSpeaker() {
         isSpeakerOn.toggle()
-        let session = AVAudioSession.sharedInstance()
-        try? session.overrideOutputAudioPort(isSpeakerOn ? .speaker : .none)
+        let on = isSpeakerOn
+        RTCDispatcher.dispatchAsync(on: .typeAudioSession) {
+            let session = RTCAudioSession.sharedInstance()
+            session.lockForConfiguration()
+            try? session.overrideOutputAudioPort(on ? .speaker : .none)
+            session.unlockForConfiguration()
+        }
     }
 
     func switchCamera() {
@@ -218,6 +223,9 @@ final class CallOverlayModel: CallManagerDelegate {
         switch state {
         case .new:
             statusText = "Starting…"
+            isConnected = false
+        case .calling:
+            statusText = "Calling…"
             isConnected = false
         case .ringing:
             statusText = "Ringing…"

@@ -50,11 +50,11 @@ public class DBChatHistoryStore {
     fileprivate let countItemsStmt: DBStatement = try! DBConnection.main.prepareStatement("SELECT count(id) FROM chat_history WHERE account = :account AND jid = :jid")
 
     fileprivate let getItemIdByStanzaId: DBStatement = try! DBConnection.main.prepareStatement("SELECT id FROM chat_history WHERE account = :account AND jid = :jid AND stanza_id = :stanza_id ORDER BY timestamp DESC");
-    fileprivate let getChatMessagesStmt: DBStatement = try! DBConnection.main.prepareStatement("SELECT id, author_nickname, author_jid, recipient_nickname, participant_id, timestamp, item_type, data, state, preview, encryption, fingerprint, error, appendix FROM chat_history WHERE account = :account AND jid = :jid AND (:showLinkPreviews OR item_type IN (\(ItemType.message.rawValue), \(ItemType.attachment.rawValue))) ORDER BY timestamp DESC LIMIT :limit OFFSET :offset");
+    fileprivate let getChatMessagesStmt: DBStatement = try! DBConnection.main.prepareStatement("SELECT id, author_nickname, author_jid, recipient_nickname, participant_id, timestamp, item_type, data, state, preview, encryption, fingerprint, error, appendix FROM chat_history WHERE account = :account AND jid = :jid AND (:showLinkPreviews OR item_type IN (\(ItemType.message.rawValue), \(ItemType.attachment.rawValue), \(ItemType.call.rawValue))) ORDER BY timestamp DESC LIMIT :limit OFFSET :offset");
     fileprivate let getChatMessageWithIdStmt: DBStatement = try! DBConnection.main.prepareStatement("SELECT id, account, jid, author_nickname, author_jid, recipient_nickname, participant_id, timestamp, item_type, data, state, preview, encryption, fingerprint, error, appendix, correction_stanza_id FROM chat_history WHERE id = :id");
     fileprivate let getChatAttachmentsStmt: DBStatement = try! DBConnection.main.prepareStatement("SELECT id, author_nickname, author_jid, recipient_nickname, participant_id, timestamp, item_type, data, state, preview, encryption, fingerprint, error, appendix FROM chat_history WHERE account = :account AND jid = :jid AND item_type = \(ItemType.attachment.rawValue) ORDER BY timestamp DESC");
 
-    fileprivate let getChatMessagePosition: DBStatement = try! DBConnection.main.prepareStatement("SELECT count(id) FROM chat_history WHERE account = :account AND jid = :jid AND id <> :msgId AND (:showLinkPreviews OR item_type IN (\(ItemType.message.rawValue), \(ItemType.attachment.rawValue))) AND timestamp > (SELECT timestamp FROM chat_history WHERE id = :msgId)")
+    fileprivate let getChatMessagePosition: DBStatement = try! DBConnection.main.prepareStatement("SELECT count(id) FROM chat_history WHERE account = :account AND jid = :jid AND id <> :msgId AND (:showLinkPreviews OR item_type IN (\(ItemType.message.rawValue), \(ItemType.attachment.rawValue), \(ItemType.call.rawValue))) AND timestamp > (SELECT timestamp FROM chat_history WHERE id = :msgId)")
     fileprivate let removeChatHistoryStmt: DBStatement = try! DBConnection.main.prepareStatement("DELETE FROM chat_history WHERE account = :account AND (:jid IS NULL OR jid = :jid)");
 
 //    fileprivate let searchHistoryStmt: DBStatement = try! DBConnection.main.prepareStatement("SELECT chat_history.id as id, chat_history.account as account, chat_history.jid as jid, author_nickname, author_jid, participant_id,  chat_history.timestamp as timestamp, item_type, chat_history.data as data, state, preview, chat_history.encryption as encryption, fingerprint FROM chat_history INNER JOIN chat_history_fts_index ON chat_history.id = chat_history_fts_index.rowid LEFT JOIN chats ON chats.account = chat_history.account AND chats.jid = chat_history.jid WHERE (chats.id IS NOT NULL OR chat_history.author_nickname is NULL) AND chat_history_fts_index MATCH :query AND (:account IS NULL OR chat_history.account = :account) AND (:jid IS NULL OR chat_history.jid = :jid) AND item_type = \(ItemType.message.rawValue) ORDER BY chat_history.timestamp DESC")
@@ -166,7 +166,122 @@ public class DBChatHistoryStore {
         case carbons(action: MessageCarbonsModule.Action)
     }
         
-    open func append(for account: BareJID, message: Message, source: MessageSource) {
+    private let findCallBySidStmt: DBStatement = try! DBConnection.main.prepareStatement("SELECT id, state, data, appendix FROM chat_history WHERE account = :account AND jid = :jid AND stanza_id = :stanza_id AND item_type = \(ItemType.call.rawValue) ORDER BY timestamp DESC LIMIT 1");
+    private let updateCallStmt: DBStatement = try! DBConnection.main.prepareStatement("UPDATE chat_history SET data = :data, appendix = :appendix, state = :state, server_msg_id = COALESCE(:server_msg_id, server_msg_id) WHERE id = :id");
+
+    open func recordCall(
+        account: BareJID,
+        with jid: BareJID,
+        sid: String,
+        direction: MessageDirection,
+        isVideo: Bool,
+        successful: Bool,
+        durationSeconds: Int = 0,
+        outcome: ChatCallAppendix.Outcome,
+        timestamp: Date = Date(),
+        serverMsgId: String? = nil,
+        markUnread: Bool = false
+    ) {
+        dispatcher.async {
+            if DBChatStore.instance.getChat(for: account, with: jid) == nil {
+                _ = try? DBChatStore.instance.createChat(for: account, jid: JID(jid), thread: nil)
+            }
+            let existing = try? self.findCallBySidStmt.findFirst(
+                ["account": account, "jid": jid, "stanza_id": sid] as [String: Any?],
+                map: { (cursor) -> (Int, Int, String?, String?)? in
+                    guard let id: Int = cursor["id"], let stateInt: Int = cursor["state"] else { return nil }
+                    return (id, stateInt, cursor["data"], cursor["appendix"])
+                }
+            )
+            let isOutgoing = (direction == .outgoing)
+            if let (existingId, existingStateRaw, _, existingAppendixStr) = existing {
+                var appendix = ChatCallAppendix.decode(ChatCallAppendix.self, fromString: existingAppendixStr)
+                    ?? ChatCallAppendix(isVideo: isVideo, successful: successful, durationSeconds: durationSeconds, outcome: outcome)
+                let mergedIsVideo = appendix.isVideo || isVideo
+                let mergedSuccessful = appendix.successful || successful
+                let mergedDuration = max(appendix.durationSeconds, durationSeconds)
+                let mergedOutcome: ChatCallAppendix.Outcome
+                if mergedSuccessful && outcome == .missed {
+                    mergedOutcome = appendix.outcome
+                } else if outcome == .completed || (outcome == .answeredElsewhere && !appendix.successful) {
+                    mergedOutcome = outcome
+                } else if !appendix.successful {
+                    mergedOutcome = outcome
+                } else {
+                    mergedOutcome = appendix.outcome
+                }
+                appendix = ChatCallAppendix(isVideo: mergedIsVideo, successful: mergedSuccessful, durationSeconds: mergedDuration, outcome: mergedOutcome)
+                let existingDir = (MessageState(rawValue: existingStateRaw)?.direction) ?? direction
+                let summary = appendix.summaryText(isOutgoing: existingDir == .outgoing)
+                let newState: MessageState = mergedSuccessful
+                    ? (existingDir == .outgoing ? .outgoing : .incoming)
+                    : (MessageState(rawValue: existingStateRaw) ?? (existingDir == .outgoing ? .outgoing : .incoming))
+                _ = try? self.updateCallStmt.update([
+                    "id": existingId,
+                    "data": summary,
+                    "appendix": appendix.string(),
+                    "state": newState.rawValue,
+                    "server_msg_id": serverMsgId
+                ] as [String: Any?])
+                self.itemUpdated(withId: existingId, for: account, with: jid)
+                return
+            }
+
+            let appendix = ChatCallAppendix(isVideo: isVideo, successful: successful, durationSeconds: durationSeconds, outcome: outcome)
+            let summary = appendix.summaryText(isOutgoing: isOutgoing)
+            let msgState: MessageState
+            if isOutgoing {
+                msgState = .outgoing
+            } else {
+                msgState = (markUnread && !successful) ? .incoming_unread : .incoming
+            }
+            let ts = Date(timeIntervalSince1970: Double(Int64(timestamp.timeIntervalSince1970 * 1000)) / 1000)
+            let params: [String: Any?] = [
+                "account": account,
+                "jid": jid,
+                "timestamp": ts,
+                "item_type": ItemType.call.rawValue,
+                "data": summary,
+                "stanza_id": sid,
+                "state": msgState.rawValue,
+                "author_nickname": nil,
+                "author_jid": nil,
+                "recipient_nickname": nil,
+                "participant_id": nil,
+                "error": nil,
+                "encryption": MessageEncryption.none.rawValue,
+                "fingerprint": nil,
+                "appendix": appendix.string(),
+                "server_msg_id": serverMsgId,
+                "remote_msg_id": nil,
+                "master_id": nil
+            ]
+            guard let rowId = try? self.appendMessageStmt.insert(params) else { return }
+            let item = ChatCall(
+                id: rowId,
+                timestamp: ts,
+                account: account,
+                jid: jid,
+                state: msgState,
+                summary: summary,
+                appendix: appendix
+            )
+            DBChatStore.instance.newMessage(
+                for: account,
+                with: jid,
+                timestamp: ts,
+                itemType: .call,
+                message: summary,
+                state: msgState,
+                senderNickname: nil,
+                completionHandler: {
+                    NotificationCenter.default.post(name: DBChatHistoryStore.MESSAGE_NEW, object: item)
+                }
+            )
+        }
+    }
+
+    public func append(for account: BareJID, message: Message, source: MessageSource) {
         let direction: MessageDirection = account == message.from?.bareJid ? .outgoing : .incoming;
         guard let jidFull = direction == .outgoing ? message.to : message.from else {
             // sender jid should always be there..
@@ -221,6 +336,89 @@ public class DBChatHistoryStore {
         let timestamp = Date(timeIntervalSince1970: Double(Int64((inTimestamp ?? Date()).timeIntervalSince1970 * 1000)) / 1000);
 
         guard let body = decryptedBody ?? (mixInvitation != nil ? "Invitation" : nil) else {
+            if let jmi = message.jingleMessageInitiationAction {
+                switch source {
+                case .archive:
+                    switch jmi {
+                    case .propose(let sid, let descriptions):
+                        let isVideo = descriptions.contains(where: { $0.media == "video" })
+                        recordCall(
+                            account: account,
+                            with: jid,
+                            sid: sid,
+                            direction: direction,
+                            isVideo: isVideo,
+                            successful: false,
+                            durationSeconds: 0,
+                            outcome: .missed,
+                            timestamp: timestamp,
+                            serverMsgId: serverMsgId,
+                            markUnread: false
+                        )
+                    case .proceed(let sid):
+                        recordCall(
+                            account: account,
+                            with: jid,
+                            sid: sid,
+                            direction: direction == .outgoing ? .incoming : .outgoing,
+                            isVideo: false,
+                            successful: true,
+                            durationSeconds: 0,
+                            outcome: .completed,
+                            timestamp: timestamp,
+                            serverMsgId: serverMsgId,
+                            markUnread: false
+                        )
+                    case .accept(let sid):
+                        recordCall(
+                            account: account,
+                            with: jid,
+                            sid: sid,
+                            direction: .incoming,
+                            isVideo: false,
+                            successful: true,
+                            durationSeconds: 0,
+                            outcome: .answeredElsewhere,
+                            timestamp: timestamp,
+                            serverMsgId: serverMsgId,
+                            markUnread: false
+                        )
+                    case .retract(let sid, _):
+                        recordCall(
+                            account: account,
+                            with: jid,
+                            sid: sid,
+                            direction: direction,
+                            isVideo: false,
+                            successful: false,
+                            durationSeconds: 0,
+                            outcome: direction == .outgoing ? .cancelled : .missed,
+                            timestamp: timestamp,
+                            serverMsgId: serverMsgId,
+                            markUnread: false
+                        )
+                    case .reject(let sid, _):
+                        recordCall(
+                            account: account,
+                            with: jid,
+                            sid: sid,
+                            direction: direction == .outgoing ? .incoming : .outgoing,
+                            isVideo: false,
+                            successful: false,
+                            durationSeconds: 0,
+                            outcome: .declined,
+                            timestamp: timestamp,
+                            serverMsgId: serverMsgId,
+                            markUnread: false
+                        )
+                    default:
+                        break
+                    }
+                default:
+                    break
+                }
+                return
+            }
             if let retractedId = message.messageRetractionId, let originId = stanzaId {
                 dispatcher.async {
                     self.retractMessageSync(for: account, with: jid, stanzaId: retractedId, authorNickname: authorNickname, participantId: participantId, retractionStanzaId: originId, retractionTimestamp: timestamp, serverMsgId: serverMsgId, remoteMsgId: remoteMsgId);
@@ -320,6 +518,10 @@ public class DBChatHistoryStore {
                 if #available(iOS 13.0, *), Settings.linkPreviews.bool() {
                     item = ChatLinkPreview(id: msgId, timestamp: timestamp, account: account, jid: jid, state: state, url: data, authorNickname: authorNickname, authorJid: authorJid, recipientNickname: recipientNickname, participantId: participantId, encryption: encryption, encryptionFingerprint: encryptionFingerprint, error: errorMessage);
                 }
+            case .call:
+                let callAppendix = (appendix as? ChatCallAppendix)
+                    ?? ChatCallAppendix(isVideo: data.lowercased().contains("video"), successful: !data.lowercased().contains("missed"), durationSeconds: 0, outcome: data.lowercased().contains("missed") ? .missed : .completed)
+                item = ChatCall(id: msgId, timestamp: timestamp, account: account, jid: jid, state: state, summary: data, appendix: callAppendix, authorNickname: authorNickname, authorJid: authorJid, recipientNickname: recipientNickname, participantId: participantId, encryption: encryption, encryptionFingerprint: encryptionFingerprint, error: errorMessage);
             case .messageRetracted, .attachmentRetracted:
                 // nothing to do, as we do not want notifications for that (at least for now and no item of that type would be created in here!
                 break;
@@ -854,6 +1056,11 @@ public class DBChatHistoryStore {
         case .linkPreview:
             let url: String = cursor["data"]!;
             return ChatLinkPreview(id: id, timestamp: timestamp, account: account, jid: jid, state: MessageState(rawValue: stateInt)!, url: url, authorNickname: authorNickname, authorJid: authorJid, recipientNickname: recipientNickname, participantId: participantId, encryption: encryption, encryptionFingerprint: encryptionFingerprint, error: error)
+        case .call:
+            let summary: String = cursor["data"] ?? "Call"
+            let appendix = ChatCallAppendix.decode(ChatCallAppendix.self, fromString: cursor["appendix"])
+                ?? ChatCallAppendix(isVideo: summary.lowercased().contains("video"), successful: !summary.lowercased().contains("missed"), durationSeconds: 0, outcome: summary.lowercased().contains("missed") ? .missed : .completed)
+            return ChatCall(id: id, timestamp: timestamp, account: account, jid: jid, state: MessageState(rawValue: stateInt)!, summary: summary, appendix: appendix, authorNickname: authorNickname, authorJid: authorJid, recipientNickname: recipientNickname, participantId: participantId, encryption: encryption, encryptionFingerprint: encryptionFingerprint, error: error)
         case .messageRetracted, .attachmentRetracted:
             // nothing in here, as were are removing retracted messages from the UI
             return nil;
@@ -879,7 +1086,8 @@ public enum ItemType: Int {
     // with that in place we can have separate metadata kept "per" message as it is only one, so message id can be id of associated metadata..
     case invitation = 3
     case messageRetracted = 4
-    case attachmentRetracted = 5;
+    case attachmentRetracted = 5
+    case call = 6;
 }
 
 class DeletedMessage: ChatViewItemProtocol {

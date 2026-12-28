@@ -692,6 +692,32 @@ private struct MessageBubbleRow: View {
                     .font(.caption)
             }
             .foregroundStyle(message.isOutgoing ? .white : .primary)
+
+        case .call(let summary, let isVideo, let successful, _, _):
+            let isMissedIncoming = !message.isOutgoing && !successful
+            Button {
+                CallOverlayModel.shared.startOutgoingCall(account: message.account, peer: message.jid, video: isVideo)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: isVideo ? "video.fill" : (isMissedIncoming ? "phone.arrow.down.left.fill" : (message.isOutgoing ? "phone.arrow.up.right.fill" : "phone.arrow.down.left.fill")))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(isMissedIncoming ? .red : (message.isOutgoing ? .white : SnikketTheme.accent))
+                        .frame(width: 30, height: 30)
+                        .background(
+                            (isMissedIncoming ? Color.red.opacity(0.14) : (message.isOutgoing ? Color.white.opacity(0.18) : SnikketTheme.accent.opacity(0.12))),
+                            in: Circle()
+                        )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(summary)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(isMissedIncoming ? .red : (message.isOutgoing ? .white : .primary))
+                        Text("Tap to call back")
+                            .font(.caption2)
+                            .foregroundStyle(message.isOutgoing ? .white.opacity(0.75) : .secondary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
         }
     }
 

@@ -89,6 +89,7 @@ enum MessageContentKind: Hashable, Sendable {
     case invitation(channelJid: String, inviter: String)
     case location(latitude: Double, longitude: Double, label: String?)
     case voiceNote(url: String, localURL: URL?, durationSeconds: Double?)
+    case call(summary: String, isVideo: Bool, successful: Bool, durationSeconds: Int, outcome: ChatCallAppendix.Outcome)
 }
 
 struct MessageItem: Identifiable, Hashable, Sendable {
@@ -756,6 +757,14 @@ final class SnikketStore {
                 channelJid: invite.appendix.channel.stringValue,
                 inviter: invite.appendix.inviter.stringValue
             )
+        } else if let callEntry = entry as? ChatCall {
+            content = .call(
+                summary: callEntry.summary,
+                isVideo: callEntry.appendix.isVideo,
+                successful: callEntry.appendix.successful,
+                durationSeconds: callEntry.appendix.durationSeconds,
+                outcome: callEntry.appendix.outcome
+            )
         } else {
             return nil
         }
@@ -1124,6 +1133,7 @@ final class SnikketStore {
         case .location: return "Location"
         case .linkPreview(let url): return url
         case .invitation(let channel, _): return "Invitation to \(channel)"
+        case .call(let summary, _, _, _, _): return summary
         }
     }
 
@@ -1144,6 +1154,8 @@ final class SnikketStore {
             return (label, direction == .outgoing)
         case .invitation(_, let direction, _):
             return ("Group invitation", direction == .outgoing)
+        case .call(let summary, let direction, _):
+            return (summary, direction == .outgoing)
         }
     }
 

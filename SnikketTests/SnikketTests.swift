@@ -700,6 +700,79 @@ struct AttachmentDownloadInteropTests {
 
 // MARK: - Opt-In Live Server Smoke Test (configured via .env.local)
 
+@Suite("Jingle Signaling, ICE Candidates & Call History")
+struct JingleCallReliabilityTests {
+
+    @Test("Round-trips JMI ringing, retract(cancel), reject(decline/busy), finish")
+    func jmiActionRoundTrip() throws {
+        let actions: [Jingle.MessageInitiationAction] = [
+            .ringing(id: "sid-ring"),
+            .retract(id: "sid-ret", reason: .cancel),
+            .reject(id: "sid-rej", reason: .decline),
+            .reject(id: "sid-busy", reason: .busy),
+            .finish(id: "sid-fin", reason: .success),
+        ]
+
+        for action in actions {
+            let msg = Message()
+            msg.jingleMessageInitiationAction = action
+            let parsed = try #require(msg.jingleMessageInitiationAction)
+            #expect(parsed.id == action.id)
+            switch (action, parsed) {
+            case (.ringing, .ringing):
+                break
+            case (.retract(_, let r1), .retract(_, let r2)):
+                #expect(r1 == r2)
+            case (.reject(_, let r1), .reject(_, let r2)):
+                #expect(r1 == r2)
+            case (.finish(_, let r1), .finish(_, let r2)):
+                #expect(r1 == r2)
+            default:
+                Issue.record("Action mismatch: \(action) vs \(parsed)")
+            }
+        }
+    }
+
+    @Test("Parses RTCIceCandidate SDP without a= prefix, alphanumeric foundation, and missing generation")
+    func iceCandidateSdpParsing() throws {
+        let rawNoPrefix = "candidate:abc123 1 udp 2122260223 192.168.1.10 54321 typ host"
+        let c1 = try #require(Jingle.Transport.ICEUDPTransport.Candidate(fromSDP: rawNoPrefix))
+        #expect(c1.foundation == "abc123")
+        #expect(c1.generation == 0)
+        #expect(c1.port == 54321)
+
+        let rawWithPrefix = "a=candidate:987654 1 UDP 1686052607 203.0.113.5 40000 typ srflx raddr 192.168.1.10 rport 54321 generation 2"
+        let c2 = try #require(Jingle.Transport.ICEUDPTransport.Candidate(fromSDP: rawWithPrefix))
+        #expect(c2.foundation == "987654")
+        #expect(c2.type == .srflx)
+        #expect(c2.relAddr == "192.168.1.10")
+        #expect(c2.relPort == 54321)
+        #expect(c2.generation == 2)
+
+        // Round-trip through XML preserves rel-addr and rel-port
+        let xml = c2.toElement()
+        let c2RoundTrip = try #require(Jingle.Transport.ICEUDPTransport.Candidate(from: xml))
+        #expect(c2RoundTrip.relAddr == "192.168.1.10")
+        #expect(c2RoundTrip.relPort == 54321)
+        #expect(c2RoundTrip.foundation == "987654")
+    }
+
+    @Test("Detects stale delayed call proposals and formats call history summaries")
+    func staleProposalAndCallHistoryFormatting() {
+        let now = Date()
+        #expect(JingleManager.isStaleProposal(delay: nil, now: now) == false)
+        #expect(JingleManager.isStaleProposal(delay: now.addingTimeInterval(-10), now: now) == false)
+        #expect(JingleManager.isStaleProposal(delay: now.addingTimeInterval(-60), now: now) == true)
+
+        let missed = ChatCallAppendix(isVideo: false, successful: false, durationSeconds: 0, outcome: .missed)
+        #expect(missed.summaryText(isOutgoing: false) == "Missed voice call")
+        #expect(missed.summaryText(isOutgoing: true) == "No answer")
+
+        let completed = ChatCallAppendix(isVideo: true, successful: true, durationSeconds: 135, outcome: .completed)
+        #expect(completed.summaryText(isOutgoing: true) == "Video call · 2:15")
+    }
+}
+
 @Suite("Live XMPP Server E2E (opt-in)")
 struct LiveXMPPIntegrationTests {
     private static var hasCredentials: Bool {

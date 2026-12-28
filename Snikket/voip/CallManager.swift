@@ -78,6 +78,9 @@ class CallManager: NSObject, CXProviderDelegate {
     private(set) var session: JingleManager.Session?;
     
     private var localCandidates: [RTCIceCandidate] = [];
+    private var reportingIncomingCallUUID: UUID?
+    private var pendingRemoteEndUUID: UUID?
+    private var ringTimeoutWorkItem: DispatchWorkItem?
     
     private let dispatcher = QueueDispatcher(label: "CallManager");
     
@@ -114,7 +117,26 @@ class CallManager: NSObject, CXProviderDelegate {
         delegate?.callStateChanged(self);
     }
     
-    func reportIncomingCall(_ call: Call, completionHandler: @escaping(Result<Void,Error>)->Void) {
+    func reportIncomingCall(_ call: Call, session: JingleManager.Session? = nil, completionHandler: @escaping(Result<Void,Error>)->Void) {
+        let resolvedSession = session ?? JingleManager.instance.session(forCall: call)
+        let canAccept = dispatcher.sync { () -> Bool in
+            guard self.currentCall == nil else {
+                return false
+            }
+            self.currentCall = call
+            self.session = resolvedSession
+            self.session?.delegate = self
+            call.webrtcSid = String(UInt64.random(in: UInt64.min...UInt64.max))
+            self.reportingIncomingCallUUID = call.uuid
+            self.pendingRemoteEndUUID = nil
+            XmppService.instance.onCall = true
+            self.changeCallState(.ringing)
+            return true
+        }
+        guard canAccept else {
+            completionHandler(.failure(ErrorCondition.conflict))
+            return
+        }
                 
         let update = CXCallUpdate();
         
@@ -129,20 +151,30 @@ class CallManager: NSObject, CXProviderDelegate {
         update.remoteHandle = CXHandle(type: .generic, value: call.jid.stringValue)
         configureAudioSession()
         provider.reportNewIncomingCall(with: call.uuid, update: update, completion: { err in
-            guard let error = err else {
-                print("error of the incoming call..");
-                self.dispatcher.sync {
-                    self.currentCall = call;
-                    self.session = JingleManager.instance.session(forCall: call);
-                    self.session?.delegate = self;
-                    call.webrtcSid = String(UInt64.random(in: UInt64.min...UInt64.max));
-
-                    XmppService.instance.onCall = true;
-                    self.changeCallState(.ringing);
+            var shouldEndImmediately = false
+            self.dispatcher.sync {
+                if self.reportingIncomingCallUUID == call.uuid {
+                    self.reportingIncomingCallUUID = nil
                 }
+                if self.pendingRemoteEndUUID == call.uuid {
+                    self.pendingRemoteEndUUID = nil
+                    shouldEndImmediately = true
+                }
+            }
+            if shouldEndImmediately {
+                self.provider.reportCall(with: call.uuid, endedAt: Date(), reason: .remoteEnded)
+                self.reset()
+                completionHandler(.success(Void()))
+                return
+            }
+            guard let error = err else {
+                self.scheduleRingTimeout(for: call, seconds: 45, reason: .unanswered)
                 completionHandler(.success(Void()));
                 return;
             }
+
+            print("reportNewIncomingCall failed:", error);
+            self.reset()
 
             guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
                 completionHandler(.failure(ErrorCondition.not_authorized));
@@ -158,13 +190,18 @@ class CallManager: NSObject, CXProviderDelegate {
     }
     
     func reportOutgoingCall(_ call: Call, completionHandler: @escaping(Result<Void,Error>)->Void) {
-        dispatcher.sync {
+        let reserved = dispatcher.sync { () -> Bool in
             guard self.currentCall == nil else {
-                completionHandler(.failure(ErrorCondition.conflict));
-                return;
+                return false
             }
+            self.currentCall = call
+            self.localCandidates.removeAll()
+            return true
         }
-        self.currentCall = call;
+        guard reserved else {
+            completionHandler(.failure(ErrorCondition.conflict));
+            return;
+        }
         
         let rosterModule: RosterModule? = XmppService.instance.getClient(for: call.account)?.modulesManager.getModule(RosterModule.ID);
         let name = rosterModule?.rosterStore.get(for: JID(call.jid))?.name ?? call.jid.stringValue;
@@ -176,7 +213,8 @@ class CallManager: NSObject, CXProviderDelegate {
         print("reporting outgoing call: \(call.uuid)")
         callController.request(transaction, completion: { err in
             guard let error = err else {
-                self.changeCallState(.ringing);
+                self.changeCallState(.calling);
+                self.scheduleRingTimeout(for: call, seconds: 45, reason: .unanswered)
                 completionHandler(.success(Void()));
                 return;
             }
@@ -186,6 +224,65 @@ class CallManager: NSObject, CXProviderDelegate {
         });
         
     }
+
+    func remoteRinging(account: BareJID, sid: String) {
+        guard let currentCall = self.currentCall, currentCall.account == account && currentCall.sid == sid && currentCall.direction == .outgoing else {
+            return
+        }
+        DispatchQueue.main.async {
+            if currentCall.state == .calling || currentCall.state == .new {
+                self.changeCallState(.ringing)
+            }
+        }
+    }
+
+    private func scheduleRingTimeout(for call: Call, seconds: TimeInterval, reason: CXCallEndedReason) {
+        cancelRingTimeout()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self = self, let current = self.currentCall, current.uuid == call.uuid else { return }
+            if current.state == .new || current.state == .calling || current.state == .ringing {
+                print("call ring timeout reached for \(call.sid)")
+                if current.direction == .incoming {
+                    DBChatHistoryStore.instance.recordCall(
+                        account: current.account,
+                        with: current.jid,
+                        sid: current.sid,
+                        direction: .incoming,
+                        isVideo: current.media.contains(.video),
+                        successful: false,
+                        durationSeconds: 0,
+                        outcome: .missed,
+                        timestamp: current.startedAt,
+                        markUnread: true
+                    )
+                    self.session?.decline(reason: .timeout)
+                } else {
+                    DBChatHistoryStore.instance.recordCall(
+                        account: current.account,
+                        with: current.jid,
+                        sid: current.sid,
+                        direction: .outgoing,
+                        isVideo: current.media.contains(.video),
+                        successful: false,
+                        durationSeconds: 0,
+                        outcome: .missed,
+                        timestamp: current.startedAt,
+                        markUnread: false
+                    )
+                    self.session?.cancel()
+                }
+                self.provider.reportCall(with: call.uuid, endedAt: Date(), reason: reason)
+                self.reset()
+            }
+        }
+        self.ringTimeoutWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
+    }
+
+    private func cancelRingTimeout() {
+        ringTimeoutWorkItem?.cancel()
+        ringTimeoutWorkItem = nil
+    }
     
     func acceptedOutgoingCall(_ call: Call, by jid: JID, completionHandler: @escaping (Result<Void,ErrorCondition>)->Void) {
         guard let currentCall = self.currentCall, call.account == currentCall.account && call.jid == currentCall.jid && call.sid == currentCall.sid else {
@@ -193,8 +290,10 @@ class CallManager: NSObject, CXProviderDelegate {
             return;
         }
         
+        cancelRingTimeout()
+        provider.reportOutgoingCall(with: currentCall.uuid, startedConnectingAt: Date())
         changeCallState(.connecting);
-        if call.sessionId != nil {
+        if currentCall.sessionId != nil {
             self.session = JingleManager.instance.session(forCall: currentCall);
         } else {
             self.session = JingleManager.instance.session(for: call.account, with: jid, sid: call.sid);
@@ -202,11 +301,17 @@ class CallManager: NSObject, CXProviderDelegate {
         generateLocalDescription(completionHandler: { result in
             switch result {
             case .success(let sdp):
-                guard let session = self.session else {
+                guard let session = self.session, self.currentCall?.uuid == currentCall.uuid else {
                     completionHandler(.failure(.item_not_found));
                     return
                 }
-                session.initiate(contents: sdp.contents, bundle: sdp.bundle, completionHandler: nil);
+                session.initiate(contents: sdp.contents, bundle: sdp.bundle, completionHandler: { initResult in
+                    if case .success = initResult {
+                        JingleManager.instance.dispatcher.async {
+                            self.sendLocalCandidates()
+                        }
+                    }
+                });
                 completionHandler(.success(Void()));
             case .failure(let err):
                 completionHandler(.failure(err));
@@ -236,9 +341,14 @@ class CallManager: NSObject, CXProviderDelegate {
     
     func reset() {
         print("resetting call manager");
+        cancelRingTimeout()
         DispatchQueue.main.async {
             UIApplication.shared.isIdleTimerDisabled = false;
         }
+        self.accountConnected = nil
+        self.localCandidates.removeAll()
+        self.reportingIncomingCallUUID = nil
+        self.pendingRemoteEndUUID = nil
         currentCall = nil;
         currentConnection?.close();
         currentConnection = nil;
@@ -253,7 +363,6 @@ class CallManager: NSObject, CXProviderDelegate {
         self.localVideoSource = nil;
         self.session = nil;
         delegate?.callDidEnd(self);
-        delegate = nil;
         DispatchQueue.main.async {
             for session in self.establishingSessions {
                 _ = session.terminate();
@@ -277,13 +386,22 @@ class CallManager: NSObject, CXProviderDelegate {
         }
          
         initiateWebRTC(for: call, completionHandler: { result in
+            guard self.currentCall?.uuid == call.uuid else {
+                action.fulfill()
+                return
+            }
             switch result {
             case .success(_):
                 DispatchQueue.main.async {
+                    guard self.currentCall?.uuid == call.uuid else { return }
                     self.showCallController();
                 }
                 if let peerConnection = self.currentConnection {
                     peerConnection.offer(for: VideoCallController.defaultCallConstraints, completionHandler: { sdpOffer, error in
+                        guard self.currentCall?.uuid == call.uuid else {
+                            action.fulfill()
+                            return
+                        }
                         guard sdpOffer != nil else {
                             action.fail();
                             return;
@@ -292,10 +410,15 @@ class CallManager: NSObject, CXProviderDelegate {
                         let (sdp, sid) = SDP.parse(sdpString: sdpOffer!.sdp, creator: .initiator)!;
                         call.webrtcSid = sid;
                         peerConnection.setLocalDescription(RTCSessionDescription(type: .offer, sdp: sdp.toString(withSid: sid)), completionHandler: { err in
+                            guard self.currentCall?.uuid == call.uuid else {
+                                action.fulfill()
+                                return
+                            }
                             if err == nil {
                                 action.fulfill();
                                 // here we need to intiate JingleSession(s)
                                 DispatchQueue.main.async {
+                                    guard self.currentCall?.uuid == call.uuid else { return }
                                     self.initiateSignaling(sdp, completionHandler: { result in
                                         print("stated session establishment with result:", result);
                                     });
@@ -454,6 +577,10 @@ class CallManager: NSObject, CXProviderDelegate {
     }
     
     private func initiateWebRTC(for call: Call, iceServers: [RTCIceServer], completionHandler: @escaping (Result<Void,Error>)->Void) {
+        guard self.currentCall?.uuid == call.uuid else {
+            completionHandler(.failure(ErrorCondition.gone))
+            return
+        }
         DispatchQueue.main.async {
             UIApplication.shared.isIdleTimerDisabled = true;
         }
@@ -541,7 +668,7 @@ class CallManager: NSObject, CXProviderDelegate {
             return;
         }
         
-        
+        cancelRingTimeout()
         self.changeCallState(.connecting)
         
         // here we should wait till XMPPClient is connected..
@@ -588,15 +715,45 @@ class CallManager: NSObject, CXProviderDelegate {
     }
     
     func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
-        let wasAccepted = self.currentConnection != nil;
-        let session = self.session;
+        let endedCall = self.currentCall
+        let session = self.session
+        let isIncoming = (endedCall?.direction == .incoming) || (session?.role == .responder)
+        let wasAccepted = (session?.state == .accepted) || (endedCall?.state == .connected)
+        let durationSeconds = endedCall?.connectedAt.map { max(0, Int(Date().timeIntervalSince($0))) } ?? 0
         self.reset();
-        if wasAccepted {
-            _ = session?.terminate();
-        } else {
-            _ = session?.decline();
+        if let endedCall = endedCall {
+            let outcome: ChatCallAppendix.Outcome
+            if wasAccepted && durationSeconds > 0 {
+                outcome = .completed
+            } else if wasAccepted {
+                outcome = .completed
+            } else if isIncoming {
+                outcome = .declined
+            } else {
+                outcome = .cancelled
+            }
+            DBChatHistoryStore.instance.recordCall(
+                account: endedCall.account,
+                with: endedCall.jid,
+                sid: endedCall.sid,
+                direction: isIncoming ? .incoming : .outgoing,
+                isVideo: endedCall.media.contains(.video),
+                successful: wasAccepted,
+                durationSeconds: durationSeconds,
+                outcome: outcome,
+                timestamp: endedCall.startedAt,
+                markUnread: false
+            )
         }
-        delegate?.callDidEnd(self);
+        if let session = session {
+            if wasAccepted {
+                _ = session.terminate(reason: .success);
+            } else if isIncoming {
+                _ = session.decline();
+            } else {
+                _ = session.cancel();
+            }
+        }
         action.fulfill();
     }
     
@@ -695,6 +852,7 @@ class CallManager: NSObject, CXProviderDelegate {
                 print("failed to set remote description!", err);
                 completionHandler(.failure(err));
             } else if call.direction == .incoming {
+                session.markRemoteDescriptionApplied()
                 //DispatchQueue.main.async {
                 print("retrieving current connection");
 //                peerConnection.transceivers.forEach({ transceiver in
@@ -730,6 +888,7 @@ class CallManager: NSObject, CXProviderDelegate {
                 })
                 //}
             } else {
+                session.markRemoteDescriptionApplied()
                 completionHandler(.success(Void()));
             }
         })
@@ -753,6 +912,8 @@ class Call: Equatable {
     var sessionId: String?;
     
     var state: State = .new;
+    let startedAt: Date = Date();
+    var connectedAt: Date?;
     
     fileprivate var webrtcSid: String?;
     
@@ -794,6 +955,7 @@ class Call: Equatable {
     
     enum State {
         case new
+        case calling
         case ringing
         case connecting
         case connected
@@ -840,6 +1002,12 @@ extension CallManager: RTCPeerConnectionDelegate {
             self.endCall(call);
         case .connected, .completed:
             DispatchQueue.main.async {
+                if let call = self.currentCall, call.connectedAt == nil {
+                    call.connectedAt = Date()
+                    if call.direction == .outgoing {
+                        self.provider.reportOutgoingCall(with: call.uuid, connectedAt: call.connectedAt!)
+                    }
+                }
                 self.changeCallState(.connected);
             }
         default:
@@ -859,6 +1027,9 @@ extension CallManager: RTCPeerConnectionDelegate {
     
     private func sendLocalCandidates() {
         guard let session = self.session, let peerConnection = self.currentConnection else {
+            return;
+        }
+        guard session.jid.resource != nil, (session.state == .initiating || session.state == .accepted) else {
             return;
         }
         for candidate in localCandidates {
@@ -941,15 +1112,56 @@ extension CallManager: JingleSessionDelegate {
                 return;
             }
             
+            let isReporting = self.dispatcher.sync { () -> Bool in
+                if self.reportingIncomingCallUUID == call.uuid {
+                    self.pendingRemoteEndUUID = call.uuid
+                    return true
+                }
+                return false
+            }
+            if isReporting {
+                return
+            }
+
             if call.direction == .outgoing {
                 if let idx = self.establishingSessions.firstIndex(where: { $0.account == session.account && $0.jid == session.jid && $0.sid == session.sid }) {
                     self.establishingSessions.remove(at: idx);
                 }
                 if self.establishingSessions.isEmpty {
+                    let durationSeconds = call.connectedAt.map { max(0, Int(Date().timeIntervalSince($0))) } ?? 0
+                    if call.connectedAt != nil {
+                        DBChatHistoryStore.instance.recordCall(
+                            account: call.account,
+                            with: call.jid,
+                            sid: call.sid,
+                            direction: .outgoing,
+                            isVideo: call.media.contains(.video),
+                            successful: true,
+                            durationSeconds: durationSeconds,
+                            outcome: .completed,
+                            timestamp: call.startedAt,
+                            markUnread: false
+                        )
+                    }
                     self.provider.reportCall(with: call.uuid, endedAt: Date(), reason: .remoteEnded);
                     self.reset();
                 }
             } else {
+                let durationSeconds = call.connectedAt.map { max(0, Int(Date().timeIntervalSince($0))) } ?? 0
+                if call.connectedAt != nil {
+                    DBChatHistoryStore.instance.recordCall(
+                        account: call.account,
+                        with: call.jid,
+                        sid: call.sid,
+                        direction: .incoming,
+                        isVideo: call.media.contains(.video),
+                        successful: true,
+                        durationSeconds: durationSeconds,
+                        outcome: .completed,
+                        timestamp: call.startedAt,
+                        markUnread: false
+                    )
+                }
                 self.provider.reportCall(with: call.uuid, endedAt: Date(), reason: .remoteEnded);
                 self.reset();
             }
@@ -990,6 +1202,18 @@ extension CallManager: PKPushRegistryDelegate {
                             if let sender = payload.sender, let client = XmppService.instance.getClient(for: BareJID(account)) {
                                 // we require `media` to be present (even empty) in incoming push for jingle session initiation
                                 if let media = payload.media {
+                                    if JingleManager.instance.isTerminated(account: BareJID(account), sid: payload.sid) {
+                                        let uuid = UUID();
+                                        let update = CXCallUpdate();
+                                        update.remoteHandle = CXHandle(type: .generic, value: sender.bareJid.stringValue);
+                                        provider.reportNewIncomingCall(with: uuid, update: update, completion: { error in
+                                            if error == nil {
+                                                self.provider.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded);
+                                            }
+                                            completion();
+                                        });
+                                        return;
+                                    }
                                     let session = JingleManager.instance.open(for: client.sessionObject, with: sender, sid: payload.sid, role: .responder, initiationType: .message);
                                     let call = Call(account: BareJID(account), with: sender.bareJid, sid: payload.sid, direction: .incoming, media: media, sessionId: session?.id);
                                     self.reportIncomingCall(call, completionHandler: { result in
@@ -1002,8 +1226,10 @@ extension CallManager: PKPushRegistryDelegate {
                                         completion();
                                     });
                                 } else {
+                                    JingleManager.instance.markTerminated(account: account, sid: payload.sid);
                                     self.endCall(on: account, sid: payload.sid, completionHandler: {
                                         print("ended call");
+                                        completion();
                                     })
                                 }
                                 return;
